@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WMS API Client</title>
+<style>
+:root{--bg:#f4f5f7;--panel:#fff;--bd:#d9dce1;--tx:#1d2330;--mut:#667085;--pri:#1d4ed8;--ok:#15803d;--err:#b91c1c;--warn:#b45309}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:var(--tx);background:var(--bg);height:100vh;display:flex;flex-direction:column}
+header{background:#111827;color:#fff;padding:8px 16px;display:flex;align-items:center;gap:12px}
+header h1{font-size:16px;margin:0;font-weight:600}
+header .sub{color:#9ca3af;font-size:12px}
+#app{flex:1;display:grid;grid-template-columns:360px 1fr;min-height:0}
+aside{background:var(--panel);border-right:1px solid var(--bd);display:flex;flex-direction:column;min-height:0}
+main{overflow:auto;padding:14px 18px}
+section.box{border-bottom:1px solid var(--bd);padding:10px 12px}
+section.box h2{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:0 0 6px}
+label{display:block;font-size:12px;color:var(--mut);margin:6px 0 2px}
+input[type=text],input[type=password],input[type=search],select,textarea{width:100%;padding:5px 7px;border:1px solid var(--bd);border-radius:5px;font:inherit;background:#fff;color:var(--tx)}
+textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;min-height:160px;resize:vertical}
+button{font:inherit;padding:5px 12px;border:1px solid var(--bd);border-radius:5px;background:#fff;cursor:pointer}
+button:hover{background:#f3f4f6}
+button.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+button.pri:hover{background:#1e40af}
+button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.mut{color:var(--mut);font-size:12px}
+.ok{color:var(--ok)}.err{color:var(--err)}.warn{color:var(--warn)}
+#epList{overflow:auto;flex:1;min-height:0}
+.ep{padding:4px 10px;cursor:pointer;border-bottom:1px solid #f0f1f3;display:flex;gap:6px;align-items:baseline}
+.ep:hover{background:#eef2ff}.ep.sel{background:#dbeafe}
+.ep .p{word-break:break-all;font-size:12px}
+.m{font:600 10px ui-monospace,monospace;min-width:44px;text-align:center;padding:1px 4px;border-radius:3px;color:#fff}
+.m.get{background:#2563eb}.m.post{background:#16a34a}.m.put{background:#d97706}.m.delete{background:#dc2626}.m.patch{background:#7c3aed}
+.card{background:var(--panel);border:1px solid var(--bd);border-radius:8px;padding:12px 14px;margin-bottom:12px}
+.card h3{margin:0 0 8px;font-size:14px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:4px 12px}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th,td{border-bottom:1px solid #eceef1;padding:4px 6px;text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:600;background:#fafafa;position:sticky;top:0}
+pre{background:#0f172a;color:#e2e8f0;padding:10px;border-radius:6px;overflow:auto;max-height:340px;font-size:12px;margin:6px 0 0;white-space:pre-wrap;word-break:break-all}
+.tag{display:inline-block;font-size:11px;padding:0 6px;border-radius:9px;background:#e5e7eb;color:#374151}
+.scroll{max-height:320px;overflow:auto;border:1px solid var(--bd);border-radius:6px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>WMS API Client</h1><span class="sub">Infor SCE WM REST &middot; Excel → JSON</span></header>
+<div id="app">
+<aside>
+  <section class="box">
+    <h2>1. Swagger</h2>
+    <input type="file" id="swFile" accept=".json,application/json">
+    <div class="mut" id="swInfo">ยังไม่ได้โหลดไฟล์ Swagger</div>
+  </section>
+  <section class="box">
+    <h2>2. Credential (.ionapi)</h2>
+    <input type="file" id="credFile" accept=".ionapi,.json">
+    <div class="mut" id="credInfo">ยังไม่ได้โหลด credential</div>
+    <label class="row" style="margin-top:6px"><input type="checkbox" id="remember"> จำ credential ไว้ในเบราว์เซอร์นี้ (localStorage)</label>
+    <label>Base URL</label><input type="text" id="baseUrl" placeholder="https://.../TENANT/WM/wmwebservice_rest">
+    <label>Warehouse (ใช้เติม {warehouse})</label><input type="text" id="warehouse" placeholder="เช่น wmwhse1">
+    <div class="row" style="margin-top:6px"><button id="btnToken">ขอ Token</button><span class="mut" id="tokInfo"></span></div>
+  </section>
+  <section class="box" style="border-bottom:0;padding-bottom:4px">
+    <h2>3. Endpoint <span id="epCount" class="tag"></span></h2>
+    <input type="search" id="epSearch" placeholder="ค้นหา path / summary">
+    <div class="row" style="margin-top:6px" id="mFilter"></div>
+  </section>
+  <div id="epList"></div>
+</aside>
+<main id="main"><div class="mut">โหลดไฟล์ Swagger แล้วเลือก endpoint ทางซ้าย</div></main>
+</div>
+
+<script>
+'use strict';
+/* ============ helpers ============ */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
+const S = { spec: null, ops: [], sel: null, cred: null, token: null, excel: null, bodies: [], results: [], stop: false, methodFilter: new Set() };
+
+/* ============ IndexedDB cache for the swagger file ============ */
+const idb = {
+  open: () => new Promise((res, rej) => { const r = indexedDB.open('wmsclient', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }),
+  async get(k) { try { const db = await this.open(); return await new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); } catch { return undefined; } },
+  async set(k, v) { try { const db = await this.open(); await new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); } catch {} }
+};
+
+/* ============ Swagger ============ */
+function loadSpec(spec, name) {
+  if (!spec || !spec.paths) throw new Error('ไฟล์นี้ไม่ใช่ OpenAPI/Swagger (ไม่มี paths)');
+  S.spec = spec; S.ops = [];
+  for (const [path, item] of Object.entries(spec.paths)) {
+    for (const m of ['get', 'post', 'put', 'patch', 'delete']) {
+      const op = item[m]; if (!op) continue;
+      const params = [...(item.parameters || []), ...(op.parameters || [])].map(p => deref(p));
+      S.ops.push({ id: m + ' ' + path, method: m, path, op, params, group: path.split('/').filter(Boolean).find(x => !x.startsWith('{')) || '/' });
+    }
+  }
+  const srv = spec.servers && spec.servers[0] && spec.servers[0].url;
+  if (srv && !$('#baseUrl').value) $('#baseUrl').value = srv;
+  $('#swInfo').innerHTML = `<span class="ok">โหลดแล้ว:</span> ${esc(name || '')} &middot; ${esc((spec.info || {}).title || '')} &middot; ${S.ops.length} operations`;
+  applyCredToBase();
+  buildMethodFilter(); renderEndpoints();
+}
+function deref(o) {
+  let n = 0;
+  while (o && o.$ref && n++ < 20) { const parts = o.$ref.replace(/^#\//, '').split('/'); o = parts.reduce((a, k) => a && a[k.replace(/~1/g, '/').replace(/~0/g, '~')], S.spec); }
+  return o;
+}
+function buildMethodFilter() {
+  const ms = [...new Set(S.ops.map(o => o.method))];
+  $('#mFilter').innerHTML = ms.map(m => `<label class="row" style="margin:0"><input type="checkbox" data-m="${m}"> <span class="m ${m}">${m.toUpperCase()}</span></label>`).join('');
+  $('#mFilter').querySelectorAll('input').forEach(i => i.onchange = () => { i.checked ? S.methodFilter.add(i.dataset.m) : S.methodFilter.delete(i.dataset.m); renderEndpoints(); });
+}
+function renderEndpoints() {
+  const q = $('#epSearch').value.trim().toLowerCase();
+  const list = S.ops.filter(o => (!S.methodFilter.size || S.methodFilter.has(o.method)) && (!q || (o.path + ' ' + (o.op.summary || '') + ' ' + (o.op.operationId || '')).toLowerCase().includes(q)));
+  $('#epCount').textContent = list.length + '/' + S.ops.length;
+  $('#epList').innerHTML = list.map(o => `<div class="ep${S.sel === o ? ' sel' : ''}" data-id="${esc(o.id)}" title="${esc(o.op.summary || '')}"><span class="m ${o.method}">${o.method.toUpperCase()}</span><span class="p">${esc(o.path)}</span></div>`).join('');
+}
+$('#epList').addEventListener('click', e => {
+  const el = e.target.closest('.ep'); if (!el) return;
+  S.sel = S.ops.find(o => o.id === el.dataset.id); renderEndpoints(); renderRequest();
+});
+$('#epSearch').addEventListener('input', renderEndpoints);
+$('#swFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const txt = await f.text(); const spec = JSON.parse(txt); loadSpec(spec, f.name); idb.set('spec', { name: f.name, txt }); }
+  catch (err) { $('#swInfo').innerHTML = `<span class="err">${esc(err.message)}</span>`; }
+});
+
+/* ============ Credential / token ============ */
+function setCred(c, persist) {
+  const need = ['ci', 'cs', 'saak', 'sask', 'pu', 'ot', 'iu', 'ti'].filter(k => !c[k]);
+  if (need.length) throw new Error('ไฟล์ .ionapi ขาดฟิลด์: ' + need.join(', '));
+  S.cred = c; S.token = null;
+  const mask = s => s.length > 8 ? s.slice(0, 4) + '…' + s.slice(-2) : '****';
+  $('#credInfo').innerHTML = `<span class="ok">โหลดแล้ว</span> tenant: ${esc(c.ti)} &middot; client: ${esc(mask(c.ci))} &middot; service account: ${esc(mask(c.saak))}`;
+  if (persist) localStorage.setItem('wms.cred', JSON.stringify(c)); else localStorage.removeItem('wms.cred');
+  applyCredToBase();
+}
+function applyCredToBase() {
+  if (!S.cred || !S.spec) return;
+  const srv = S.spec.servers && S.spec.servers[0] && S.spec.servers[0].url; if (!srv) return;
+  try { const u = new URL(srv); const rest = u.pathname.split('/').filter(Boolean).slice(1).join('/'); $('#baseUrl').value = S.cred.iu.replace(/\/$/, '') + '/' + S.cred.ti + (rest ? '/' + rest : ''); } catch {}
+}
+$('#credFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { setCred(JSON.parse(await f.text()), $('#remember').checked); } catch (err) { $('#credInfo').innerHTML = `<span class="err">${esc(err.message)}</span>`; }
+});
+$('#remember').addEventListener('change', () => { if (!$('#remember').checked) localStorage.removeItem('wms.cred'); else if (S.cred) localStorage.setItem('wms.cred', JSON.stringify(S.cred)); });
+async function getToken(force) {
+  const c = S.cred; if (!c) throw new Error('ยังไม่ได้โหลด credential (.ionapi)');
+  if (!force && S.token && S.token.exp - Date.now() > 60000) return S.token.value;
+  const url = c.pu.replace(/\/?$/, '/') + c.ot;
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json', 'Authorization': 'Basic ' + btoa(unescape(encodeURIComponent(c.ci + ':' + c.cs))) },
+    body: new URLSearchParams({ grant_type: 'password', username: c.saak, password: c.sask })
+  });
+  const t = await r.text(); let j; try { j = JSON.parse(t); } catch {}
+  if (!r.ok || !j || !j.access_token) throw new Error('ขอ token ไม่สำเร็จ (' + r.status + '): ' + t.slice(0, 300));
+  S.token = { value: j.access_token, exp: Date.now() + (Number(j.expires_in) || 3600) * 1000 };
+  return S.token.value;
+}
+$('#btnToken').onclick = async () => {
+  $('#tokInfo').textContent = '…';
+  try { await getToken(true); $('#tokInfo').innerHTML = `<span class="ok">ได้ token แล้ว (หมดอายุ ${new Date(S.token.exp).toLocaleTimeString()})</span>`; }
+  catch (err) { $('#tokInfo').innerHTML = `<span class="err">${esc(netHint(err))}</span>`; }
+};
+function netHint(err) { return err instanceof TypeError ? err.message + ' — อาจถูกบล็อกด้วย CORS/เครือข่าย (เบราว์เซอร์เรียก API ข้ามโดเมนไม่ได้ถ้าเซิร์ฟเวอร์ไม่อนุญาต)' : err.message; }
+
+/* ============ Schema flattening (for auto-mapping) ============ */
+const SKIP_PROPS = new Set(['hrefs', 'fieldOverrides']);
+function flatten(schema, prefix = '', depth = 0, stack = [], out = []) {
+  const refName = schema && schema.$ref; if (refName) { if (stack.includes(refName) || depth > 4) return out; stack = [...stack, refName]; }
+  schema = deref(schema); if (!schema) return out;
+  if (schema.type === 'array') {
+    const it = deref(schema.items) || {};
+    if (it.type === 'object' || it.properties || (schema.items && schema.items.$ref)) return flatten(schema.items, prefix + '[]', depth + 1, stack, out);
+    out.push({ path: prefix + '[]', name: prefix.split('.').pop(), type: it.type || 'string', format: it.format, depth }); return out;
+  }
+  if (schema.properties) {
+    for (const [k, v] of Object.entries(schema.properties)) {
+      if (SKIP_PROPS.has(k)) continue;
+      const p = prefix ? prefix + '.' + k : k;
+      const d = deref(v) || {};
+      if (d.type === 'array' || d.type === 'object' || d.properties || (v && v.$ref)) {
+        if (d.type === 'object' && !d.properties) continue; // free-form map
+        flatten(v, p, depth + 1, stack, out);
+      } else out.push({ path: p, name: k, type: d.type || 'string', format: d.format, depth });
+    }
+  } else if (prefix) out.push({ path: prefix, name: prefix.split('.').pop(), type: schema.type || 'string', format: schema.format, depth });
+  return out;
+}
+function dice(a, b) {
+  if (a === b) return 1; if (a.length < 2 || b.length < 2) return 0;
+  const bg = s => { const m = new Map(); for (let i = 0; i < s.length - 1; i++) { const g = s.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); } return m; };
+  const A = bg(a), B = bg(b); let x = 0; for (const [g, n] of A) x += Math.min(n, B.get(g) || 0);
+  return 2 * x / (a.length - 1 + b.length - 1);
+}
+function autoMap(header, leaves) {
+  const nh = norm(header); if (!nh) return null; let best = null, bs = 0;
+  for (const l of leaves) {
+    const full = norm(l.path), name = norm(l.name); let s = 0;
+    if (nh === full) s = 1;
+    else if (nh === name) s = 0.95 - 0.01 * l.depth;
+    else { const d = Math.max(dice(nh, name), dice(nh, full)); if (d >= 0.85) s = d * 0.85 - 0.01 * l.depth; }
+    if (s > bs) { bs = s; best = l; }
+  }
+  return bs >= 0.6 ? best.path : null;
+}
+
+/* ============ xlsx / csv reading (no external library) ============ */
+async function inflate(data) { return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer(); }
+async function unzip(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf); let e = u8.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('ไม่ใช่ไฟล์ .xlsx ที่ถูกต้อง');
+  const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const files = {}, td = new TextDecoder();
+  for (let i = 0; i < n; i++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('โครงสร้าง zip เสียหาย');
+    const nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+    files[td.decode(u8.subarray(p + 46, p + 46 + nl))] = { method: dv.getUint16(p + 10, true), csize: dv.getUint32(p + 20, true), lho: dv.getUint32(p + 42, true) };
+    p += 46 + nl + el + cl;
+  }
+  return async name => {
+    const f = files[name]; if (!f) return null;
+    const ln = dv.getUint16(f.lho + 26, true), le = dv.getUint16(f.lho + 28, true), s = f.lho + 30 + ln + le, data = u8.subarray(s, s + f.csize);
+    const raw = f.method === 0 ? data : await inflate(data);
+    return td.decode(raw);
+  };
+}
+const colIdx = ref => { const m = /^([A-Z]+)/.exec(ref); let n = 0; for (const ch of m[1]) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+async function readXlsx(buf) {
+  const read = await unzip(buf), dp = new DOMParser(), xml = s => dp.parseFromString(s, 'application/xml');
+  const wb = xml(await read('xl/workbook.xml')), rels = xml(await read('xl/_rels/workbook.xml.rels'));
+  const relMap = {}; for (const r of rels.getElementsByTagName('Relationship')) relMap[r.getAttribute('Id')] = r.getAttribute('Target');
+  const sst = await read('xl/sharedStrings.xml'), shared = [];
+  if (sst) for (const si of xml(sst).getElementsByTagName('si')) {
+    let t = ''; for (const x of si.getElementsByTagName('t')) if (x.parentNode.nodeName !== 'rPh') t += x.textContent; shared.push(t);
+  }
+  const sheets = [];
+  for (const sh of wb.getElementsByTagName('sheet')) {
+    let tgt = relMap[sh.getAttribute('r:id')]; if (!tgt) continue;
+    tgt = tgt.startsWith('/') ? tgt.slice(1) : 'xl/' + tgt;
+    const txt = await read(tgt); if (!txt) continue;
+    const rows = [];
+    for (const r of xml(txt).getElementsByTagName('row')) {
+      const arr = [];
+      for (const c of r.getElementsByTagName('c')) {
+        const t = c.getAttribute('t'), vEl = c.getElementsByTagName('v')[0]; let cell;
+        if (t === 'inlineStr') cell = { raw: [...c.getElementsByTagName('t')].map(x => x.textContent).join(''), isNum: false };
+        else if (!vEl) continue;
+        else if (t === 's') cell = { raw: shared[parseInt(vEl.textContent, 10)] ?? '', isNum: false };
+        else if (t === 'b') cell = { raw: vEl.textContent === '1' ? 'TRUE' : 'FALSE', isNum: false };
+        else if (t === 'str' || t === 'e') cell = { raw: vEl.textContent, isNum: false };
+        else cell = { raw: vEl.textContent, isNum: true };
+        arr[colIdx(c.getAttribute('r'))] = cell;
+      }
+      rows.push(arr);
+    }
+    sheets.push({ name: sh.getAttribute('name'), rows });
+  }
+  if (!sheets.length) throw new Error('ไม่พบ sheet ในไฟล์');
+  return sheets;
+}
+function readCsv(text) {
+  text = text.replace(/^﻿/, '');
+  const first = text.split(/\r?\n/)[0] || ''; const delim = [',', ';', '\t'].map(d => [d, first.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === delim) { row.push(cur); cur = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur); cur = ''; rows.push(row); row = []; }
+    else cur += ch;
+  }
+  if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+  return [{ name: 'CSV', rows: rows.map(r => r.map(v => v === '' ? undefined : { raw: v, isNum: false })) }];
+}
+function sheetToTable(sheet) {
+  const rows = sheet.rows.filter(r => r && r.some(c => c && String(c.raw).trim() !== ''));
+  if (!rows.length) return { headers: [], rows: [] };
+  const width = Math.max(...rows.map(r => r.length));
+  const headers = []; for (let i = 0; i < width; i++) headers.push(rows[0][i] ? String(rows[0][i].raw).trim() : '');
+  return { headers, rows: rows.slice(1) };
+}
+
+/* ============ Conversion: Excel rows -> JSON bodies ============ */
+function coerce(cell, leaf, warn) {
+  if (!cell) return undefined; const raw = String(cell.raw).trim(); if (raw === '') return undefined;
+  const t = leaf.type, f = leaf.format;
+  if (t === 'integer' || t === 'number') { const n = Number(raw); if (Number.isNaN(n)) { warn(`"${raw}" ไม่ใช่ตัวเลข (${leaf.path})`); return raw; } return t === 'integer' ? Math.trunc(n) : n; }
+  if (t === 'boolean') return /^(true|yes|y|1|ใช่)$/i.test(raw);
+  if (t === 'string' && (f === 'date-time' || f === 'date')) {
+    let d;
+    if (cell.isNum && /^-?\d+(\.\d+)?$/.test(raw)) d = new Date(Math.round((Number(raw) - 25569) * 86400000));
+    else { const p = Date.parse(raw); if (!Number.isNaN(p)) d = new Date(p); }
+    if (!d || Number.isNaN(d.getTime())) { warn(`"${raw}" แปลงเป็นวันที่ไม่ได้ (${leaf.path})`); return raw; }
+    return f === 'date' ? d.toISOString().slice(0, 10) : d.toISOString();
+  }
+  return cell.isNum ? String(Number(raw)) : raw;
+}
+function setPath(obj, segs, val) {
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i], arr = s.endsWith('[]'), k = arr ? s.slice(0, -2) : s, last = i === segs.length - 1;
+    if (arr) { if (last) { (obj[k] = obj[k] || []).push(val); return; } obj = (obj[k] = obj[k] || [{}])[0]; }
+    else if (last) obj[k] = val; else obj = obj[k] = obj[k] || {};
+  }
+}
+function buildBodies(table, mapping, leafMap, groupCol, warn) {
+  const cols = Object.keys(mapping).map(Number);
+  const scalar = cols.filter(i => !mapping[i].includes('[]'));
+  const arrays = cols.filter(i => mapping[i].includes('[]'));
+  const groups = new Map();
+  table.rows.forEach((row, n) => { const k = groupCol >= 0 ? String(row[groupCol] ? row[groupCol].raw : '').trim() : '#' + n; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(row); });
+  const out = [];
+  for (const rows of groups.values()) {
+    const body = {};
+    // top-level (non-array) fields: take the first non-empty value in the group
+    for (const i of scalar) for (const row of rows) { const v = coerce(row[i], leafMap[mapping[i]], warn); if (v !== undefined) { setPath(body, mapping[i].split('.'), v); break; } }
+    // array fields: each row adds one element per array
+    for (const row of rows) {
+      const items = {};
+      for (const i of arrays) {
+        const v = coerce(row[i], leafMap[mapping[i]], warn); if (v === undefined) continue;
+        const segs = mapping[i].split('.'), at = segs.findIndex(s => s.endsWith('[]')), head = segs.slice(0, at + 1), rest = segs.slice(at + 1), key = head.join('.');
+        const it = items[key] = items[key] || { head, item: {} };
+        if (rest.length) setPath(it.item, rest, v); else it.prim = v;
+      }
+      for (const { head, item, prim } of Object.values(items)) {
+        let o = body; for (const s of head.slice(0, -1)) o = o[s] = o[s] || {};
+        const k = head[head.length - 1].slice(0, -2); (o[k] = o[k] || []).push(prim !== undefined ? prim : item);
+      }
+    }
+    out.push(body);
+  }
+  return out;
+}
+
+/* ============ Request panel ============ */
+function bodySchema(o) { const rb = o.op.requestBody && deref(o.op.requestBody); const c = rb && rb.content; if (!c) return null; const mt = c['application/json'] || Object.values(c)[0]; return mt && mt.schema || null; }
+function renderRequest() {
+  const o = S.sel, main = $('#main'); if (!o) return;
+  S.excel = null; S.bodies = []; S.results = [];
+  const wh = $('#warehouse').value.trim();
+  const pp = o.params.filter(p => p.in === 'path'), qp = o.params.filter(p => p.in === 'query');
+  const bs = bodySchema(o);
+  const pInput = (p, cls) => {
+    const t = (deref(p.schema) || {}).type, e = (deref(p.schema) || {}).enum;
+    const val = p.name === 'warehouse' ? wh : '';
+    const lab = `<label>${esc(p.name)}${p.required ? ' *' : ''} <span class="tag">${esc(t || '')}</span> ${p.description ? '<span class="mut">' + esc(p.description) + '</span>' : ''}</label>`;
+    if (e) return lab + `<select class="${cls}" data-n="${esc(p.name)}"><option value=""></option>${e.map(v => `<option>${esc(v)}</option>`).join('')}</select>`;
+    if (t === 'boolean') return lab + `<select class="${cls}" data-n="${esc(p.name)}"><option value=""></option><option>true</option><option>false</option></select>`;
+    return lab + `<input type="text" class="${cls}" data-n="${esc(p.name)}" value="${esc(val)}">`;
+  };
+  main.innerHTML = `
+  <div class="card"><div class="row"><span class="m ${o.method}">${o.method.toUpperCase()}</span><b style="word-break:break-all">${esc(o.path)}</b></div>
+    <div class="mut">${esc(o.op.summary || '')}</div></div>
+  ${pp.length || qp.length ? `<div class="card"><h3>Parameters</h3><div class="grid2">${pp.map(p => '<div>' + pInput(p, 'pp') + '</div>').join('')}${qp.map(p => '<div>' + pInput(p, 'qp') + '</div>').join('')}</div></div>` : ''}
+  ${bs ? `<div class="card" id="bodyCard"><h3>Request body (JSON)</h3>
+    <div class="row"><label class="row" style="margin:0"><input type="radio" name="bsrc" value="excel" checked> สร้างจาก Excel/CSV</label>
+    <label class="row" style="margin:0"><input type="radio" name="bsrc" value="manual"> พิมพ์ JSON เอง</label></div>
+    <div id="excelPane"><label>ไฟล์ Excel (.xlsx) หรือ CSV — แถวแรกเป็นหัวคอลัมน์</label><input type="file" id="xlFile" accept=".xlsx,.csv,.txt">
+      <div id="xlOpts"></div></div>
+    <div id="manualPane" class="hide"><textarea id="manualBody" placeholder="{ }"></textarea></div>
+  </div>` : ''}
+  <div class="card"><div class="row"><button class="pri" id="btnSend">ส่ง Request</button><button id="btnStop" class="hide">หยุด</button><button id="btnDl" class="hide">ดาวน์โหลด JSON</button><span id="sendInfo" class="mut"></span></div>
+    <div id="results"></div></div>`;
+  if (bs) {
+    main.querySelectorAll('input[name=bsrc]').forEach(r => r.onchange = () => { const x = r.value === 'excel'; $('#excelPane').classList.toggle('hide', !x); $('#manualPane').classList.toggle('hide', x); refreshDl(); });
+    $('#xlFile').onchange = async e => { const f = e.target.files[0]; if (f) await loadExcelFile(f); };
+  }
+  $('#btnSend').onclick = sendAll; $('#btnStop').onclick = () => { S.stop = true; }; $('#btnDl').onclick = downloadJson;
+}
+async function loadExcelFile(f) {
+  try {
+    const buf = await f.arrayBuffer();
+    const sheets = /\.xlsx$/i.test(f.name) ? await readXlsx(buf) : readCsv(new TextDecoder().decode(buf));
+    S.excel = { name: f.name, sheets, sheet: 0 };
+    renderExcelOptions();
+  } catch (err) { $('#xlOpts').innerHTML = `<div class="err">${esc(err.message)}</div>`; }
+}
+function renderExcelOptions() {
+  const x = S.excel, bs = bodySchema(S.sel), isArr = (deref(bs) || {}).type === 'array';
+  x.table = sheetToTable(x.sheets[x.sheet]);
+  const t = x.table, leaves = flatten(isArr ? (deref(bs).items) : bs); x.leaves = leaves; x.leafMap = Object.fromEntries(leaves.map(l => [l.path, l]));
+  x.mapping = {}; t.headers.forEach((h, i) => { const m = h && autoMap(h, leaves); if (m) x.mapping[i] = m; });
+  const hasArr = Object.values(x.mapping).some(p => p.includes('[]'));
+  const firstScalar = t.headers.findIndex((h, i) => x.mapping[i] && !x.mapping[i].includes('[]'));
+  const keyed = t.headers.findIndex((h, i) => x.mapping[i] && !x.mapping[i].includes('[]') && /key|number|no$/i.test(x.mapping[i]));
+  x.groupCol = hasArr ? (keyed >= 0 ? keyed : firstScalar) : -1;
+  x.rootArray = isArr; x.oneRequest = true;
+  const opts = leaves.map(l => `<option value="${esc(l.path)}">${esc(l.path)} (${esc(l.format || l.type)})</option>`).join('');
+  $('#xlOpts').innerHTML = `
+    <div class="row" style="margin-top:6px"><span class="mut">${esc(x.name)} — ${t.rows.length} แถวข้อมูล, ${t.headers.filter(Boolean).length} คอลัมน์</span>
+    ${x.sheets.length > 1 ? `<select id="shSel" style="width:auto">${x.sheets.map((s, i) => `<option value="${i}"${i === x.sheet ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}</div>
+    <h3 style="margin:10px 0 4px">จับคู่คอลัมน์ → ฟิลด์ JSON (<span id="mapCnt"></span>)</h3>
+    <div class="scroll"><table><thead><tr><th>หัวคอลัมน์ Excel</th><th>ตัวอย่างค่า</th><th>ฟิลด์ใน JSON</th></tr></thead><tbody>
+    ${t.headers.map((h, i) => !h ? '' : `<tr><td>${esc(h)}</td><td class="mut">${esc(t.rows.slice(0, 2).map(r => r[i] ? r[i].raw : '').filter(Boolean).join(' | '))}</td>
+      <td><select data-col="${i}"><option value="">(ไม่ใช้)</option>${opts}</select></td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="row" style="margin-top:8px"><label style="margin:0">จัดกลุ่มแถวเป็น 1 JSON ตามคอลัมน์:</label>
+      <select id="grpSel" style="width:auto"><option value="-1">(1 แถว = 1 JSON)</option>${t.headers.map((h, i) => h ? `<option value="${i}">${esc(h)}</option>` : '').join('')}</select></div>
+    ${isArr ? `<label class="row"><input type="checkbox" id="oneReq" checked> body ของ endpoint นี้เป็น array — รวมทุกรายการส่งใน request เดียว</label>` : ''}
+    <div id="warns" class="warn mut"></div>
+    <h3 style="margin:10px 0 4px">ตัวอย่าง JSON ที่สร้างได้ <select id="prevSel" style="width:auto"></select></h3><pre id="prev"></pre>`;
+  $('#xlOpts').querySelectorAll('select[data-col]').forEach(s => { s.value = x.mapping[s.dataset.col] || ''; s.onchange = () => { s.value ? x.mapping[s.dataset.col] = s.value : delete x.mapping[s.dataset.col]; rebuild(); }; });
+  $('#grpSel').value = String(x.groupCol); $('#grpSel').onchange = e => { x.groupCol = Number(e.target.value); rebuild(); };
+  if ($('#shSel')) $('#shSel').onchange = e => { x.sheet = Number(e.target.value); renderExcelOptions(); };
+  if ($('#oneReq')) $('#oneReq').onchange = e => { x.oneRequest = e.target.checked; rebuild(); };
+  $('#prevSel').onchange = showPreview;
+  rebuild();
+}
+function rebuild() {
+  const x = S.excel; if (!x) return; const warns = new Set();
+  const items = buildBodies(x.table, x.mapping, x.leafMap, x.groupCol, m => warns.add(m));
+  S.bodies = x.rootArray && x.oneRequest ? [items] : items;
+  $('#mapCnt').textContent = Object.keys(x.mapping).length + ' คอลัมน์ถูกจับคู่';
+  $('#warns').innerHTML = warns.size ? [...warns].slice(0, 8).map(esc).join('<br>') + (warns.size > 8 ? '<br>…' : '') : '';
+  $('#prevSel').innerHTML = S.bodies.map((_, i) => `<option value="${i}">#${i + 1}</option>`).join('') || '<option>—</option>';
+  showPreview(); refreshDl();
+}
+function showPreview() { const i = Number($('#prevSel').value) || 0; const b = S.bodies[i]; $('#prev').textContent = b === undefined ? '(ยังไม่มีข้อมูล — จับคู่คอลัมน์อย่างน้อย 1 คอลัมน์)' : JSON.stringify(b, null, 2); }
+function usingExcel() { const r = document.querySelector('input[name=bsrc]:checked'); return r && r.value === 'excel'; }
+function refreshDl() { const b = $('#btnDl'); if (b) b.classList.toggle('hide', !(bodySchema(S.sel) && usingExcel() && S.bodies.length)); }
+function downloadJson() {
+  const data = S.bodies.length === 1 ? S.bodies[0] : S.bodies;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  a.download = (S.sel.op.operationId || 'request') + '.json'; a.click(); URL.revokeObjectURL(a.href);
+}
+
+/* ============ Sending ============ */
+function buildUrl() {
+  const o = S.sel; let path = o.path, miss = [];
+  document.querySelectorAll('.pp').forEach(el => { const v = el.value.trim(); if (!v) miss.push(el.dataset.n); path = path.replace('{' + el.dataset.n + '}', encodeURIComponent(v)); });
+  if (miss.length) throw new Error('กรอก path parameter: ' + miss.join(', '));
+  const base = $('#baseUrl').value.trim().replace(/\/+$/, ''); if (!base) throw new Error('กรอก Base URL');
+  const q = new URLSearchParams(); document.querySelectorAll('.qp').forEach(el => { if (el.value.trim() !== '') q.append(el.dataset.n, el.value.trim()); });
+  return base + path + (q.toString() ? '?' + q : '');
+}
+async function sendAll() {
+  const o = S.sel, info = $('#sendInfo'); let url, bodies = [null];
+  try {
+    url = buildUrl();
+    if (bodySchema(o)) {
+      if (usingExcel()) { if (!S.bodies.length) throw new Error('ยังไม่มีข้อมูลจาก Excel'); bodies = S.bodies; }
+      else { const t = $('#manualBody').value.trim(); if (!t) throw new Error('ยังไม่ได้ใส่ JSON body'); try { bodies = [JSON.parse(t)]; } catch (e) { throw new Error('JSON ไม่ถูกต้อง: ' + e.message); } }
+    }
+    if (bodies.length > 1 && !confirm(`จะส่ง ${o.method.toUpperCase()} จำนวน ${bodies.length} requests ไปยัง ${url}\nดำเนินการต่อ?`)) return;
+    if (bodies.length === 1 && o.method !== 'get' && !confirm(`ส่ง ${o.method.toUpperCase()} ไปยัง\n${url}\nดำเนินการต่อ?`)) return;
+  } catch (err) { info.innerHTML = `<span class="err">${esc(err.message)}</span>`; return; }
+  S.results = []; S.stop = false; $('#btnSend').disabled = true; $('#btnStop').classList.remove('hide');
+  for (let i = 0; i < bodies.length && !S.stop; i++) {
+    info.textContent = `กำลังส่ง ${i + 1}/${bodies.length}…`;
+    const r = { i, status: '-', ms: 0, ok: false, url, method: o.method.toUpperCase(), body: bodies[i], text: '' }; const t0 = performance.now();
+    try {
+      const tok = await getToken(false);
+      const headers = { 'Authorization': 'Bearer ' + tok, 'Accept': 'application/json' };
+      const init = { method: r.method, headers }; if (bodies[i] !== null) { headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(bodies[i]); }
+      let resp = await fetch(url, init);
+      if (resp.status === 401) { headers.Authorization = 'Bearer ' + await getToken(true); resp = await fetch(url, init); }
+      r.status = resp.status; r.ok = resp.ok; r.text = await resp.text();
+    } catch (err) { r.text = netHint(err); }
+    r.ms = Math.round(performance.now() - t0); S.results.push(r); renderResults();
+    if (!r.ok && $('#stopOnErr') && $('#stopOnErr').checked) break;
+  }
+  const ok = S.results.filter(r => r.ok).length;
+  info.innerHTML = `เสร็จ: สำเร็จ <span class="ok">${ok}</span> / ล้มเหลว <span class="err">${S.results.length - ok}</span>${S.stop ? ' (หยุดกลางคัน)' : ''}`;
+  $('#btnSend').disabled = false; $('#btnStop').classList.add('hide');
+}
+function pretty(t) { try { return JSON.stringify(JSON.parse(t), null, 2); } catch { return t; } }
+function renderResults() {
+  const box = $('#results'); if (!box) return;
+  box.innerHTML = `<div class="row" style="margin:8px 0"><label class="row" style="margin:0"><input type="checkbox" id="stopOnErr"${window._soe ? ' checked' : ''}> หยุดเมื่อเจอ error</label></div>
+  <div class="scroll"><table><thead><tr><th>#</th><th>Status</th><th>ms</th><th>Response</th></tr></thead><tbody>
+  ${S.results.map(r => `<tr data-i="${r.i}" style="cursor:pointer"><td>${r.i + 1}</td><td class="${r.ok ? 'ok' : 'err'}">${esc(r.status)}</td><td>${r.ms}</td><td>${esc(r.text.slice(0, 120))}</td></tr>`).join('')}</tbody></table></div><div id="detail"></div>`;
+  $('#stopOnErr').onchange = e => { window._soe = e.target.checked; };
+  box.querySelectorAll('tr[data-i]').forEach(tr => tr.onclick = () => {
+    const r = S.results.find(x => x.i === Number(tr.dataset.i));
+    $('#detail').innerHTML = `<div class="mut" style="margin-top:8px">Request ${esc(r.method)} ${esc(r.url)}</div><pre>${esc(r.body == null ? '' : JSON.stringify(r.body, null, 2))}</pre><div class="mut" style="margin-top:8px">Response ${esc(r.status)}</div><pre>${esc(pretty(r.text))}</pre>`;
+  });
+}
+
+/* ============ init ============ */
+(async () => {
+  try { const c = localStorage.getItem('wms.cred'); if (c) { $('#remember').checked = true; setCred(JSON.parse(c), true); } } catch {}
+  const w = localStorage.getItem('wms.wh'); if (w) $('#warehouse').value = w;
+  $('#warehouse').addEventListener('change', () => { localStorage.setItem('wms.wh', $('#warehouse').value.trim()); document.querySelectorAll('.pp[data-n=warehouse]').forEach(e => e.value = $('#warehouse').value.trim()); });
+  const cached = await idb.get('spec'); if (cached) { try { loadSpec(JSON.parse(cached.txt), cached.name + ' (จากแคช)'); } catch {} }
+})();
+</script>
+</body>
+</html>
