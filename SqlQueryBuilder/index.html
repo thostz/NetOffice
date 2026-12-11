@@ -82,6 +82,19 @@ button.sm{padding:2px 8px;font-size:12px}
 #outTxt::selection{background:rgba(125,211,252,.3)}
 #outTxt:focus{box-shadow:inset 0 0 0 1px #334155}
 #editBadge{background:#78350f;color:#fde68a;border-radius:9px;padding:1px 8px}
+/* ประวัติ (log) */
+#hist{position:absolute;inset:0;z-index:5;background:#0b1220;display:flex;flex-direction:column;color:#cbd5e1;font-size:12px}
+#hist .hh{display:flex;gap:6px;align-items:center;padding:6px 10px;background:#111827;border-bottom:1px solid #1f2937}
+#hist .hh .grow{flex:1;color:#64748b}
+#hist button,#hist select{background:#1f2937;border:1px solid #374151;color:#e5e7eb;border-radius:5px;font-size:12px;padding:2px 8px}
+#hist button:hover{background:#374151}
+#histList{flex:1;overflow:auto;padding:8px 10px}
+.hi{border:1px solid #1f2937;border-radius:6px;padding:6px 8px;margin-bottom:6px;background:#0f172a}
+.hi .hm{color:#94a3b8}
+.hi pre{margin:4px 0;color:#e2e8f0;font:11.5px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:hidden;max-height:4.4em}
+.hi .ha{display:flex;gap:6px}
+.htag{display:inline-block;border-radius:9px;padding:0 7px;font-size:11px;color:#fff;margin-right:4px}
+.htag.copy{background:#15803d}.htag.gen{background:#334155}.htag.ed{background:#78350f;color:#fde68a}
 #out .k{color:#7dd3fc}#out .s{color:#86efac}#out .n{color:#fdba74}#out .i{color:#e2e8f0}#out .c{color:#94a3b8}
 @media(max-width:900px){#app{grid-template-columns:1fr;grid-template-rows:auto minmax(320px,1fr)}#left{border-right:0}body{height:auto;min-height:100vh}}
 </style>
@@ -173,11 +186,23 @@ button.sm{padding:2px 8px;font-size:12px}
       <span id="stat" class="grow"></span>
       <span id="editBadge" class="hide">แก้ไขเองแล้ว</span>
       <button id="regen" class="hide" title="ทิ้งสิ่งที่แก้เอง แล้วสร้าง query ใหม่จากข้อมูลฝั่งซ้าย">สร้างใหม่ (ทิ้งการแก้ไข)</button>
+      <button id="histBtn" title="ประวัติ SQL ที่สร้าง / คัดลอก (เก็บในเบราว์เซอร์นี้)">ประวัติ</button>
       <button id="copy">คัดลอก</button>
       <button id="dl">ดาวน์โหลด .sql</button>
     </div>
     <div id="warns" class="hide"></div>
-    <div id="ed"><pre id="out" aria-hidden="true"></pre><textarea id="outTxt" spellcheck="false" wrap="off" aria-label="SQL ที่สร้าง (แก้ไขได้)"></textarea></div>
+    <div id="ed"><pre id="out" aria-hidden="true"></pre><textarea id="outTxt" spellcheck="false" wrap="off" aria-label="SQL ที่สร้าง (แก้ไขได้)"></textarea>
+      <div id="hist" class="hide">
+        <div class="hh">
+          <b style="color:#e5e7eb">ประวัติ</b>
+          <select id="histFilter"><option value="">ทั้งหมด</option><option value="copy">คัดลอก</option><option value="gen">สร้าง</option></select>
+          <span class="grow" id="histCount"></span>
+          <button id="histClear">ล้างทั้งหมด</button>
+          <button id="histClose">ปิด</button>
+        </div>
+        <div id="histList"></div>
+      </div>
+    </div>
   </div>
 </div>
 <datalist id="colList"></datalist>
@@ -649,7 +674,84 @@ function generate(){
   $('#outTxt').value=sql;
   paint();
   $('#stat').textContent=n?`${n.toLocaleString()} คำสั่ง · ${sql.length.toLocaleString()} ตัวอักษร`:'';
+  if(n){clearTimeout(tmLog);tmLog=setTimeout(()=>logAdd('gen',sql,false),2000)}   // บันทึกเมื่อหยุดแก้ 2 วินาที
 }
+
+/* ---------- ประวัติ (log) — เก็บใน localStorage ของเบราว์เซอร์นี้เท่านั้น ---------- */
+const LOG_KEY='sqlqb.log.v1',LOG_MAX=300;
+let tmLog;
+function logLoad(){try{return JSON.parse(localStorage.getItem(LOG_KEY)||'[]')}catch(_){return []}}
+function logSave(list){
+  // ถ้าพื้นที่เต็ม ตัดรายการเก่าที่สุดออกทีละรายการจนบันทึกได้
+  while(true){
+    try{localStorage.setItem(LOG_KEY,JSON.stringify(list));return true}
+    catch(_){if(list.length<=1)return false;list.pop()}
+  }
+}
+const OPTS=['nullEmpty','nPrefix','insBatch','delBatch','txWrap','bakWrap','selDistinct'];
+const SELS=['selCols','selTop','selGroup','selHaving','selOrder'];
+function snapshot(){
+  return {tbl:$('#tbl').value,op:S.op,dialect:S.dialect,
+    opts:Object.fromEntries(OPTS.map(k=>[k,$('#'+k).checked])),
+    sel:Object.fromEntries(SELS.map(k=>[k,$('#'+k).value])),
+    cols:S.cols.map(c=>({name:c.name,role:c.role,type:c.type})),
+    rows:S.rows.filter(r=>r.some(v=>String(v??'').trim()!=='')),
+    conds:S.conds.map(c=>({...c}))};
+}
+function logAdd(kind,sql,isEdited){
+  const list=logLoad();
+  // "สร้าง" ซ้ำกับรายการ "สร้าง" ล่าสุด → ไม่บันทึกซ้ำ
+  if(kind==='gen'){const g=list.find(x=>x.kind==='gen');if(g&&g.sql===sql)return}
+  list.unshift({id:Date.now()+'-'+Math.random().toString(36).slice(2,7),t:Date.now(),kind,edited:isEdited,sql,input:snapshot()});
+  if(list.length>LOG_MAX)list.length=LOG_MAX;
+  if(!logSave(list))W.add('บันทึกประวัติไม่ได้ (พื้นที่เบราว์เซอร์เต็มหรือถูกปิดไว้)');
+  if(!$('#hist').classList.contains('hide'))renderHist();
+}
+const fmtTime=t=>{const d=new Date(t),p=n=>String(n).padStart(2,'0');return `${p(d.getDate())}/${p(d.getMonth()+1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`};
+function renderHist(){
+  const all=logLoad(),f=$('#histFilter').value,list=f?all.filter(x=>x.kind===f):all;
+  $('#histCount').textContent=`${list.length} รายการ · เก็บในเบราว์เซอร์นี้เท่านั้น (สูงสุด ${LOG_MAX})`;
+  $('#histList').innerHTML=list.length?list.map(x=>{
+    const i=x.input||{},nRows=(i.rows||[]).length;
+    return `<div class="hi">
+      <div class="hm"><span class="htag ${x.kind}">${x.kind==='copy'?'คัดลอก':'สร้าง'}</span>${x.edited?'<span class="htag ed">แก้เอง</span>':''}${esc(fmtTime(x.t))} · ${esc((i.op||'').toUpperCase())} · ${i.dialect==='oracle'?'Oracle':'SQL Server'} · ${esc(i.tbl||'-')} · ${nRows} แถว</div>
+      <pre>${esc(x.sql.split('\n').slice(0,3).join('\n'))}</pre>
+      <div class="ha"><button data-hopen="${esc(x.id)}">เปิด SQL</button><button data-hload="${esc(x.id)}">โหลดข้อมูลกลับ</button><button data-hdel="${esc(x.id)}">ลบ</button></div>
+    </div>`}).join(''):'<div style="color:#64748b">ยังไม่มีประวัติ</div>';
+}
+function restore(i){
+  $('#tbl').value=i.tbl||'';
+  OPTS.forEach(k=>{if(i.opts&&k in i.opts)$('#'+k).checked=!!i.opts[k]});
+  SELS.forEach(k=>{if(i.sel&&k in i.sel)$('#'+k).value=i.sel[k]});
+  S.cols=(i.cols||[]).map(c=>({...c}));S.rows=(i.rows||[]).map(r=>[...r]);S.conds=(i.conds||[]).map(c=>({...c}));
+  renderConds();refreshData();
+  setDialect(i.dialect||'mssql');setOp(i.op||'select');
+}
+$('#histBtn').onclick=()=>{const h=$('#hist');h.classList.toggle('hide');if(!h.classList.contains('hide'))renderHist()};
+$('#histClose').onclick=()=>$('#hist').classList.add('hide');
+$('#histFilter').onchange=renderHist;
+$('#histClear').onclick=()=>{
+  const b=$('#histClear');
+  if(b.dataset.armed){logSave([]);delete b.dataset.armed;b.textContent='ล้างทั้งหมด';renderHist();return}
+  b.dataset.armed='1';b.textContent='กดอีกครั้งเพื่อยืนยัน';setTimeout(()=>{delete b.dataset.armed;b.textContent='ล้างทั้งหมด'},3000);
+};
+$('#histList').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const list=logLoad(),id=b.dataset.hopen||b.dataset.hload||b.dataset.hdel,x=list.find(y=>y.id===id);if(!x)return;
+  if(b.dataset.hdel){logSave(list.filter(y=>y.id!==id));renderHist();return}
+  $('#hist').classList.add('hide');
+  if(b.dataset.hload){
+    edited=false;$('#editBadge').classList.add('hide');$('#regen').classList.add('hide');
+    restore(x.input||{});
+  }else{
+    // เปิด SQL เดิมในกล่อง Result (ถือเป็นการแก้เอง — ไม่ถูกเขียนทับจนกด "สร้างใหม่")
+    clearTimeout(tm);
+    lastSql=x.sql;$('#outTxt').value=x.sql;paint();
+    edited=true;$('#editBadge').classList.remove('hide');$('#regen').classList.remove('hide');$('#regen').textContent='สร้างใหม่ (ทิ้งการแก้ไข)';
+    $('#stat').textContent=`${x.sql.length.toLocaleString()} ตัวอักษร`;
+  }
+});
+
 $('#outTxt').addEventListener('input',e=>{
   lastSql=e.target.value;
   paint();
@@ -671,6 +773,7 @@ $('#copy').onclick=async()=>{
     const t=document.createElement('textarea');t.value=lastSql;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();
   }
   const b=$('#copy');b.textContent='คัดลอกแล้ว ✓';setTimeout(()=>b.textContent='คัดลอก',1200);
+  if(lastSql&&!lastSql.startsWith('-- (')&&!lastSql.startsWith('-- กรุณา'))logAdd('copy',lastSql,edited);
 };
 $('#dl').onclick=()=>{
   const a=document.createElement('a');
