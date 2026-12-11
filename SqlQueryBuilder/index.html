@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQL Query Builder</title>
+<style>
+:root{--bg:#f4f5f7;--panel:#fff;--bd:#d9dce1;--tx:#1d2330;--mut:#667085;--pri:#1d4ed8;--ok:#15803d;--err:#b91c1c;--warn:#b45309}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:var(--tx);background:var(--bg);height:100vh;display:flex;flex-direction:column}
+header{background:#111827;color:#fff;padding:8px 16px;display:flex;align-items:center;gap:12px}
+header h1{font-size:16px;margin:0;font-weight:600}
+header .sub{color:#9ca3af;font-size:12px}
+header .by{margin-left:auto;color:#93c5fd;font-size:12px;text-decoration:none;white-space:nowrap}
+header .by:hover{text-decoration:underline}
+#app{flex:1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:0}
+.pane{display:flex;flex-direction:column;min-height:0;min-width:0}
+#left{border-right:1px solid var(--bd);background:var(--panel)}
+.pane>h2.ph{margin:0;padding:6px 12px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);background:#fafafa;border-bottom:1px solid var(--bd)}
+.scroll-y{overflow:auto;min-height:0}
+section.box{border-bottom:1px solid var(--bd);padding:10px 12px}
+label{display:block;font-size:12px;color:var(--mut);margin:6px 0 2px}
+label.inl{display:inline-flex;align-items:center;gap:5px;margin:2px 14px 2px 0;color:var(--tx);font-size:13px}
+input[type=text],select,textarea{padding:5px 7px;border:1px solid var(--bd);border-radius:5px;font:inherit;background:#fff;color:var(--tx);min-width:0}
+input[type=text]{width:100%}
+textarea{width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;min-height:90px;resize:vertical}
+button{font:inherit;padding:5px 12px;border:1px solid var(--bd);border-radius:5px;background:#fff;cursor:pointer}
+button:hover{background:#f3f4f6}
+button.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+button.pri:hover{background:#1e40af}
+button.sm{padding:2px 8px;font-size:12px}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.mut{color:var(--mut);font-size:12px}
+.seg{display:inline-flex;border:1px solid var(--bd);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-right:1px solid var(--bd);border-radius:0;padding:6px 16px;font-weight:600;font-size:13px;color:var(--mut)}
+.seg button:last-child{border-right:0}
+.seg button.on{color:#fff}
+.seg button[data-op=select].on{background:#2563eb}.seg button[data-op=insert].on{background:#16a34a}
+.seg button[data-op=update].on{background:#d97706}.seg button[data-op=delete].on{background:#dc2626}
+#dialect button.on{background:#374151}
+.hint{background:#f8fafc;border:1px solid #e5e7eb;border-radius:5px;padding:5px 8px;margin-top:8px;font-size:12px;color:#475569}
+.cond{display:grid;grid-template-columns:1.2fr 110px 1.2fr 80px auto;gap:5px;margin-bottom:5px}
+.hide{display:none!important}
+/* grid */
+#gridWrap{flex:1;min-height:200px;overflow:auto;border-top:1px solid var(--bd)}
+#mode button{padding:2px 12px;font-size:12px}#mode button.on{background:#374151}
+#textWrap{flex:1;min-height:200px;display:flex;flex-direction:column;border-top:1px solid var(--bd)}
+#colBar{display:flex;flex-wrap:wrap;gap:4px 10px;padding:6px 10px;background:#f8fafc;border-bottom:1px solid var(--bd);font-size:12px}
+#colBar .cb{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+#colBar .cb b{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+#colBar select{font-size:11px;padding:1px 2px}
+#colBar select.role-key{background:#fef3c7;border-color:#f59e0b}#colBar select.role-skip{background:#f3f4f6;color:#9ca3af}
+#rawTxt{flex:1;min-height:0;margin:0;border:0;border-radius:0;resize:none;padding:12px;background:#0b1220;color:#e2e8f0;font:12.5px/1.55 ui-monospace,Menlo,Consolas,monospace;tab-size:16;white-space:pre;overflow:auto}
+#rawTxt::placeholder{color:#64748b}
+#rawTxt:focus{outline:none}
+#grid table{border-collapse:separate;border-spacing:0;font-size:12px}
+#grid th,#grid td{border-bottom:1px solid #eceef1;border-right:1px solid #eceef1;padding:0;background:#fff}
+#grid thead th{position:sticky;background:#f8fafc;z-index:2;padding:2px}
+#grid thead tr:nth-child(1) th{top:0}
+#grid thead tr:nth-child(2) th{top:31px}
+#grid td.rn,#grid th.rn{width:34px;min-width:34px;text-align:center;color:var(--mut);background:#fafafa;padding:0 2px}
+#grid input.c{border:0;border-radius:0;width:130px;padding:4px 6px;font-size:12px;background:transparent;display:block}
+#grid input.c:focus{outline:2px solid var(--pri);outline-offset:-2px;background:#eff6ff}
+#grid input.hd{font-weight:600;font-family:ui-monospace,Menlo,Consolas,monospace;width:112px;display:inline-block}
+#grid select{font-size:11px;padding:1px 2px;width:62px}
+#grid select.role-key{background:#fef3c7;border-color:#f59e0b}
+#grid select.role-skip{background:#f3f4f6;color:#9ca3af}
+#grid button.x{border:0;background:transparent;color:#9ca3af;padding:0 4px;font-size:14px}
+#grid button.x:hover{color:var(--err)}
+/* result */
+#right{background:#0b1220}
+#right>h2.ph{background:#111827;color:#9ca3af;border-color:#1f2937}
+#bar{display:flex;gap:6px;align-items:center;padding:6px 10px;background:#111827;border-bottom:1px solid #1f2937;color:#9ca3af;font-size:12px}
+#bar button{background:#1f2937;border-color:#374151;color:#e5e7eb}
+#bar button:hover{background:#374151}
+#bar .grow{flex:1}
+#warns{background:#451a03;color:#fcd34d;font-size:12px;padding:6px 12px;border-bottom:1px solid #78350f}
+#warns div{margin:1px 0}
+/* Result แก้ไขได้: textarea โปร่งใสวางทับ pre ที่ลงสีไว้ (ตัวอักษร/ระยะต้องตรงกันทุกจุด) */
+#ed{flex:1;position:relative;min-height:0}
+#out,#outTxt{position:absolute;inset:0;margin:0;padding:12px;border:0;font:12.5px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre;tab-size:2;overflow:auto;letter-spacing:0}
+#out{color:#e2e8f0;overflow:hidden;pointer-events:none}
+#outTxt{background:transparent;color:transparent;caret-color:#f8fafc;resize:none;outline:none;border-radius:0}
+#outTxt::selection{background:rgba(125,211,252,.3)}
+#outTxt:focus{box-shadow:inset 0 0 0 1px #334155}
+#editBadge{background:#78350f;color:#fde68a;border-radius:9px;padding:1px 8px}
+/* ประวัติ (log) */
+#hist{position:absolute;inset:0;z-index:5;background:#0b1220;display:flex;flex-direction:column;color:#cbd5e1;font-size:12px}
+#hist .hh{display:flex;gap:6px;align-items:center;padding:6px 10px;background:#111827;border-bottom:1px solid #1f2937}
+#hist .hh .grow{flex:1;color:#64748b}
+#hist button,#hist select{background:#1f2937;border:1px solid #374151;color:#e5e7eb;border-radius:5px;font-size:12px;padding:2px 8px}
+#hist button:hover{background:#374151}
+#histList{flex:1;overflow:auto;padding:8px 10px}
+.hi{border:1px solid #1f2937;border-radius:6px;padding:6px 8px;margin-bottom:6px;background:#0f172a}
+.hi .hm{color:#94a3b8}
+.hi pre{margin:4px 0;color:#e2e8f0;font:11.5px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:hidden;max-height:4.4em}
+.hi .ha{display:flex;gap:6px}
+.htag{display:inline-block;border-radius:9px;padding:0 7px;font-size:11px;color:#fff;margin-right:4px}
+.htag.copy{background:#15803d}.htag.gen{background:#334155}.htag.ed{background:#78350f;color:#fde68a}
+#out .k{color:#7dd3fc}#out .s{color:#86efac}#out .n{color:#fdba74}#out .i{color:#e2e8f0}#out .c{color:#94a3b8}
+@media(max-width:900px){#app{grid-template-columns:1fr;grid-template-rows:auto minmax(320px,1fr)}#left{border-right:0}body{height:auto;min-height:100vh}}
+</style>
+</head>
+<body>
+<header><h1>SQL Query Builder</h1><span class="sub">สร้างคำสั่ง SELECT / INSERT / UPDATE / DELETE จากข้อมูลในตาราง &middot; SQL Server / Oracle &middot; สร้างข้อความ SQL เท่านั้น ไม่เชื่อมต่อฐานข้อมูล</span><a class="by" href="https://thostz.github.io/rukphong-site/#p=profile.html" target="_blank" rel="noopener" title="ดูโปรไฟล์ผู้ออกแบบและสร้าง">ออกแบบและสร้างโดย thostz</a></header>
+<div id="app">
+  <div class="pane" id="left">
+    <h2 class="ph">Source</h2>
+    <div class="scroll-y" style="flex:0 1 auto;max-height:52%">
+      <section class="box">
+        <div class="seg" id="ops">
+          <button data-op="select" class="on">SELECT</button>
+          <button data-op="insert">INSERT</button>
+          <button data-op="update">UPDATE</button>
+          <button data-op="delete">DELETE</button>
+        </div>
+        <div class="seg" id="dialect" style="margin-left:10px">
+          <button data-d="mssql" class="on">SQL Server</button>
+          <button data-d="oracle">Oracle</button>
+        </div>
+        <label for="tbl">ตาราง (เช่น dbo.CID_RECEIPT)</label>
+        <input type="text" id="tbl" placeholder="schema.table" autocomplete="off">
+        <div class="hint" id="hint"></div>
+      </section>
+
+      <section class="box" id="optSel">
+        <div class="row">
+          <div style="flex:2;min-width:160px"><label for="selCols">คอลัมน์ที่เลือก</label><input type="text" id="selCols" value="*"></div>
+          <div style="width:80px"><label for="selTop" id="selTopLbl">TOP</label><input type="text" id="selTop" placeholder="-"></div>
+          <label class="inl" style="margin-top:18px"><input type="checkbox" id="selDistinct"> DISTINCT</label>
+        </div>
+        <div class="row">
+          <div style="flex:1;min-width:120px"><label for="selGroup">GROUP BY</label><input type="text" id="selGroup" placeholder="เช่น PLANT, CID"></div>
+          <div style="flex:1;min-width:120px"><label for="selHaving">HAVING</label><input type="text" id="selHaving" placeholder="เช่น COUNT(*) > 1"></div>
+          <div style="flex:1;min-width:120px"><label for="selOrder">ORDER BY</label><input type="text" id="selOrder" placeholder="เช่น CID DESC"></div>
+        </div>
+      </section>
+
+      <section class="box">
+        <div class="row" style="justify-content:space-between"><b style="font-size:13px">เงื่อนไขเพิ่มเติม (AND)</b><button class="sm" id="addCond">+ เพิ่มเงื่อนไข</button></div>
+        <div id="conds" style="margin-top:6px"></div>
+        <div class="mut" id="noCond">ไม่มีเงื่อนไขเพิ่มเติม — ใช้เฉพาะคอลัมน์ Key จากตารางด้านล่าง</div>
+      </section>
+
+      <section class="box">
+        <label class="inl"><input type="checkbox" id="nullEmpty" checked> ช่องว่าง = NULL</label>
+        <label class="inl" title="ถ้าคอลัมน์ในฐานข้อมูลเป็น VARCHAR การใส่ N อาจทำให้ index ไม่ถูกใช้"><input type="checkbox" id="nPrefix"> ใส่ N นำหน้าข้อความ (N'...')</label>
+        <label class="inl" id="optIns"><input type="checkbox" id="insBatch" checked> รวมหลายแถวต่อ 1 INSERT (ชุดละ ≤ 1000)</label>
+        <label class="inl" id="optDel"><input type="checkbox" id="delBatch"> รวมเป็นคำสั่งเดียว (IN / OR)</label>
+        <div id="optSafe">
+          <label class="inl"><input type="checkbox" id="txWrap" checked> ครอบด้วย Transaction (ตรวจผลก่อน COMMIT / ROLLBACK)</label>
+          <label class="inl"><input type="checkbox" id="bakWrap" checked> สำรองข้อมูลก่อนแก้ + สคริปต์ย้อนกลับ</label>
+        </div>
+      </section>
+
+      <section class="box">
+        <details id="imp">
+          <summary style="cursor:pointer;font-size:13px">นำเข้าข้อความจาก Excel / CSV (แทนที่ตารางทั้งหมด)</summary>
+          <textarea id="impTxt" placeholder="วางข้อมูลที่คัดลอกจาก Excel ที่นี่ (คั่นด้วย Tab หรือ comma)"></textarea>
+          <div class="row" style="margin-top:6px">
+            <label class="inl"><input type="checkbox" id="impHdr" checked> แถวแรกเป็นชื่อคอลัมน์</label>
+            <button class="pri sm" id="impGo">โหลดเข้าตาราง</button>
+          </div>
+        </details>
+      </section>
+    </div>
+
+    <div class="row" style="padding:6px 12px;background:#fafafa;border-top:1px solid var(--bd);border-bottom:0">
+      <b style="font-size:13px">ข้อมูล</b>
+      <div class="seg" id="mode"><button data-m="text">ข้อความ</button><button data-m="grid">ตาราง</button></div>
+      <span class="mut" id="gridInfo"></span>
+      <span style="flex:1"></span>
+      <button class="sm gridOnly" id="addRow">+ แถว</button>
+      <button class="sm gridOnly" id="addCol">+ คอลัมน์</button>
+      <button class="sm" id="clearGrid">ล้างตาราง</button>
+    </div>
+    <div class="mut gridOnly" style="padding:0 12px 6px;background:#fafafa">วางแบบ bulk: คัดลอกช่วงจาก Excel (รวมหัวคอลัมน์) แล้วกด Ctrl+V บนพื้นที่ว่างของหน้า หรือที่ช่องชื่อคอลัมน์แรก → แทนที่ทั้งตาราง · วางที่ช่องข้อมูลใด ๆ → เติมจากช่องนั้น</div>
+    <div id="gridWrap"><div id="grid"></div></div>
+    <div id="textWrap" class="hide">
+      <div id="colBar"></div>
+      <textarea id="rawTxt" spellcheck="false" placeholder="พิมพ์หรือวางข้อมูลที่นี่ — แถวแรกเป็นชื่อคอลัมน์ คั่นด้วย Tab หรือ comma&#10;&#10;PLANT	CID	QTY&#10;1000	00123	5&#10;1000	00456	3&#10;&#10;หรือ&#10;&#10;PLANT,CID,QTY&#10;1000,00123,5"></textarea>
+    </div>
+  </div>
+
+  <div class="pane" id="right">
+    <h2 class="ph">Result</h2>
+    <div id="bar">
+      <span id="stat" class="grow"></span>
+      <span id="editBadge" class="hide">แก้ไขเองแล้ว</span>
+      <button id="regen" class="hide" title="ทิ้งสิ่งที่แก้เอง แล้วสร้าง query ใหม่จากข้อมูลฝั่งซ้าย">สร้างใหม่ (ทิ้งการแก้ไข)</button>
+      <button id="histBtn" title="ประวัติ SQL ที่สร้าง / คัดลอก (เก็บในเบราว์เซอร์นี้)">ประวัติ</button>
+      <button id="copy">คัดลอก</button>
+      <button id="dl">ดาวน์โหลด .sql</button>
+    </div>
+    <div id="warns" class="hide"></div>
+    <div id="ed"><pre id="out" aria-hidden="true"></pre><textarea id="outTxt" spellcheck="false" wrap="off" aria-label="SQL ที่สร้าง (แก้ไขได้)"></textarea>
+      <div id="hist" class="hide">
+        <div class="hh">
+          <b style="color:#e5e7eb">ประวัติ</b>
+          <select id="histFilter"><option value="">ทั้งหมด</option><option value="copy">คัดลอก</option><option value="gen">สร้าง</option></select>
+          <span class="grow" id="histCount"></span>
+          <button id="histClear">ล้างทั้งหมด</button>
+          <button id="histClose">ปิด</button>
+        </div>
+        <div id="histList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<datalist id="colList"></datalist>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const S={op:'select',dialect:'mssql',cols:[],rows:[],conds:[]};
+const ORA=()=>S.dialect==='oracle';
+// เวลาสำหรับตั้งชื่อตาราง backup (YYMMDDHHMM — สั้นพอสำหรับ Oracle ที่จำกัด 30 ตัวอักษรในเวอร์ชันเก่า)
+const STAMP=(d=>[d.getFullYear()%100,d.getMonth()+1,d.getDate(),d.getHours(),d.getMinutes()].map(n=>String(n).padStart(2,'0')).join(''))(new Date());
+const PREVIEW_ROWS=500;
+let lastSql='',W=new Set();
+
+const HINTS={
+ select:'คอลัมน์ที่ตั้งเป็น <b>Key</b> จะถูกนำค่าในแต่ละแถวมาเป็นเงื่อนไข WHERE (1 Key → IN (...), หลาย Key → (a AND b) OR ...) ถ้าไม่มี Key จะใช้เฉพาะเงื่อนไขเพิ่มเติม',
+ insert:'คอลัมน์ที่ตั้งเป็น <b>ค่า</b> จะถูกใส่ใน INSERT (ตั้ง <b>ข้าม</b> เพื่อไม่ใช้คอลัมน์นั้น) — Key ไม่ถูกใช้ใน INSERT',
+ update:'<b>ค่า</b> = คอลัมน์ที่จะ SET, <b>Key</b> = เงื่อนไข WHERE ของแต่ละแถว (สร้าง 1 UPDATE ต่อ 1 แถว) ต้องมี Key หรือเงื่อนไขเพิ่มเติมอย่างน้อยหนึ่งอย่าง · สคริปต์ย้อนกลับของ UPDATE ต้องมีคอลัมน์ Key',
+ delete:'<b>Key</b> = เงื่อนไข WHERE ของแต่ละแถว ต้องมี Key หรือเงื่อนไขเพิ่มเติมอย่างน้อยหนึ่งอย่าง มิฉะนั้นจะไม่สร้างคำสั่ง (กันลบทั้งตาราง)'
+};
+const OPS=['=','<>','>','>=','<','<=','LIKE','NOT LIKE','IN','NOT IN','IS NULL','IS NOT NULL'];
+
+/* ---------- state ---------- */
+function resetGrid(){
+  S.cols=['COL1','COL2','COL3'].map(n=>({name:n,role:'val',type:'auto'}));
+  S.rows=[['','',''],['','',''],['','','']];
+}
+function newCol(i){return {name:'COL'+(i+1),role:'val',type:'auto'}}
+
+/* ---------- parse delimited text ---------- */
+function parseDelim(text,d){
+  const out=[];let row=[],f='',q=false,i=0;
+  text=text.replace(/\r\n?/g,'\n');
+  if(text.endsWith('\n'))text=text.slice(0,-1);
+  for(;i<text.length;i++){
+    const ch=text[i];
+    if(q){
+      if(ch==='"'){ if(text[i+1]==='"'){f+='"';i++} else q=false }
+      else f+=ch;
+    }else if(ch==='"'&&f===''){q=true}
+    else if(ch===d){row.push(f);f=''}
+    else if(ch==='\n'){row.push(f);out.push(row);row=[];f=''}
+    else f+=ch;
+  }
+  row.push(f);out.push(row);
+  return out;
+}
+
+/* ---------- grid ---------- */
+function roleSel(c,i){
+  const o=[['val','ค่า'],['key','Key'],['skip','ข้าม']];
+  return `<select data-role="${i}" class="role-${c.role}" title="บทบาทของคอลัมน์">${o.map(([v,t])=>`<option value="${v}"${c.role===v?' selected':''}>${t}</option>`).join('')}</select>`;
+}
+function typeSel(c,i){
+  const o=[['auto','auto'],['text','text'],['number','number']];
+  return `<select data-type="${i}" title="ชนิดค่า: auto = ถ้าทุกค่าในคอลัมน์เป็นตัวเลข (ไม่ขึ้นต้น 0) ไม่ใส่ quote ไม่งั้นใส่ quote ทั้งคอลัมน์, text = ใส่ quote เสมอ, number = ไม่ใส่ quote">${o.map(([v,t])=>`<option value="${v}"${c.type===v?' selected':''}>${t}</option>`).join('')}</select>`;
+}
+function renderGrid(){
+  const n=S.cols.length,shown=Math.min(S.rows.length,PREVIEW_ROWS);
+  let h='<table><thead><tr><th class="rn">#</th>';
+  S.cols.forEach((c,i)=>h+=`<th><input class="c hd" data-r="-1" data-c="${i}" value="${esc(c.name)}" title="ชื่อคอลัมน์"><button class="x" data-delcol="${i}" title="ลบคอลัมน์">×</button></th>`);
+  h+='</tr><tr><th class="rn"></th>';
+  S.cols.forEach((c,i)=>h+=`<th>${roleSel(c,i)} ${typeSel(c,i)}</th>`);
+  h+='</tr></thead><tbody>';
+  for(let r=0;r<shown;r++){
+    h+=`<tr><td class="rn"><button class="x" data-delrow="${r}" title="ลบแถว">×</button></td>`;
+    for(let c=0;c<n;c++)h+=`<td><input class="c" data-r="${r}" data-c="${c}" value="${esc(S.rows[r][c]??'')}"></td>`;
+    h+='</tr>';
+  }
+  h+='</tbody></table>';
+  $('#grid').innerHTML=h;
+  $('#gridInfo').textContent=`${S.rows.length.toLocaleString()} แถว × ${n} คอลัมน์`+(S.rows.length>shown?` (แสดง ${shown} แถวแรก — คำสั่งใช้ครบทุกแถว)`:'');
+  refreshColList();
+}
+function refreshColList(){
+  $('#colList').innerHTML=S.cols.map(c=>c.name.trim()?`<option value="${esc(c.name.trim())}">`:'').join('');
+}
+function ensureSize(r,c){
+  while(S.cols.length<=c)S.cols.push(newCol(S.cols.length));
+  while(S.rows.length<=r)S.rows.push([]);
+  S.rows.forEach(row=>{while(row.length<S.cols.length)row.push('')});
+}
+function fillAt(data,r0,c0){
+  // r0 = -1 → first pasted row goes to column names
+  data.forEach((line,i)=>{
+    line.forEach((v,j)=>{
+      const c=c0+j;
+      if(r0===-1&&i===0){ensureSize(-1,c);S.cols[c].name=v.trim()||('COL'+(c+1))}
+      else{const r=(r0===-1?i-1:r0+i);ensureSize(r,c);S.rows[r][c]=v}
+    });
+  });
+  S.rows.forEach(row=>{while(row.length<S.cols.length)row.push('')});
+}
+
+const grid=$('#grid');
+grid.addEventListener('input',e=>{
+  const t=e.target;if(t.dataset.c===undefined)return;
+  const r=+t.dataset.r,c=+t.dataset.c;
+  if(r===-1){S.cols[c].name=t.value;refreshColList()}else S.rows[r][c]=t.value;
+  schedule();
+});
+function onColSetting(e){
+  const t=e.target;
+  if(t.dataset.role!==undefined){S.cols[+t.dataset.role].role=t.value;t.className='role-'+t.value;schedule()}
+  if(t.dataset.type!==undefined){S.cols[+t.dataset.type].type=t.value;schedule()}
+}
+grid.addEventListener('change',onColSetting);
+$('#colBar').addEventListener('change',onColSetting);
+
+/* ---------- โหมดข้อความ ---------- */
+let MODE='grid';
+// ตาราง → ข้อความ (คั่นด้วย Tab; ค่าที่มี Tab / ขึ้นบรรทัด / " จะครอบด้วย "...")
+function toText(){
+  if(!S.cols.length)return '';
+  const cell=v=>{v=String(v??'');return /[\t\n\r"]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const rows=S.rows.filter(r=>r.some(v=>String(v??'')!==''));
+  return [S.cols.map(c=>cell(c.name)),...rows.map(r=>S.cols.map((_,i)=>cell(r[i])))].map(r=>r.join('\t')).join('\n');
+}
+// ข้อความ → ตาราง (แถวแรก = ชื่อคอลัมน์) คงค่า Key / ชนิด ของคอลัมน์ที่ชื่อเดิม
+function fromText(txt){
+  const old=new Map(S.cols.map(c=>[c.name.trim().toUpperCase(),c]));
+  if(!txt.trim()){S.cols=[];S.rows=[];return}
+  const data=parseDelim(txt,txt.includes('\t')?'\t':',');
+  const width=Math.max(...data.map(r=>r.length));
+  const names=data.shift();
+  S.cols=Array.from({length:width},(_,i)=>{
+    const n=(names[i]??'').trim()||('COL'+(i+1)),o=old.get(n.toUpperCase());
+    return {name:n,role:o?o.role:'val',type:o?o.type:'auto'};
+  });
+  S.rows=data.map(r=>{while(r.length<width)r.push('');return r});
+}
+function renderColBar(){
+  $('#colBar').innerHTML=S.cols.length?S.cols.map((c,i)=>`<span class="cb"><b>${esc(c.name)}</b>${roleSel(c,i)}${typeSel(c,i)}</span>`).join('')
+    :'<span class="mut">ตั้งค่าคอลัมน์ (Key / ค่า / ข้าม) จะแสดงที่นี่เมื่อพิมพ์แถวชื่อคอลัมน์</span>';
+}
+function updateInfo(){
+  $('#gridInfo').textContent=`${S.rows.filter(r=>r.some(v=>String(v??'').trim()!=='')).length.toLocaleString()} แถว × ${S.cols.length} คอลัมน์`;
+}
+// วาดส่วนข้อมูลใหม่ตามโหมดปัจจุบัน (หลังข้อมูลเปลี่ยนจากการวาง / นำเข้า / ล้าง)
+function refreshData(){
+  if(MODE==='text'){$('#rawTxt').value=toText();renderColBar();updateInfo();refreshColList()}
+  else renderGrid();
+}
+function setMode(m,noFocus){
+  if(m===MODE)return;
+  MODE=m;
+  document.querySelectorAll('#mode button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  document.querySelectorAll('.gridOnly').forEach(el=>el.classList.toggle('hide',m==='text'));
+  $('#gridWrap').classList.toggle('hide',m==='text');
+  $('#textWrap').classList.toggle('hide',m!=='text');
+  if(m==='grid'&&!S.cols.length)resetGrid();
+  refreshData();
+  if(m==='text'&&!noFocus)$('#rawTxt').focus();
+}
+$('#mode').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)});
+let tmTxt;
+$('#rawTxt').addEventListener('input',()=>{clearTimeout(tmTxt);tmTxt=setTimeout(()=>{
+  fromText($('#rawTxt').value);renderColBar();updateInfo();refreshColList();generate();
+},150)});
+// ให้กด Tab ในกล่องข้อความแล้วได้ตัวคั่น Tab แทนการย้ายโฟกัส
+$('#rawTxt').addEventListener('keydown',e=>{
+  if(e.key==='Tab'&&!e.shiftKey&&!e.ctrlKey&&!e.altKey){e.preventDefault();const t=e.target;t.setRangeText('\t',t.selectionStart,t.selectionEnd,'end');t.dispatchEvent(new Event('input'))}
+});
+grid.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.delcol!==undefined){S.cols.splice(+b.dataset.delcol,1);S.rows.forEach(r=>r.splice(+b.dataset.delcol,1))}
+  else if(b.dataset.delrow!==undefined){S.rows.splice(+b.dataset.delrow,1)}
+  else return;
+  renderGrid();schedule();
+});
+grid.addEventListener('paste',e=>{
+  const t=e.target;if(t.dataset.c===undefined)return;
+  const txt=(e.clipboardData||window.clipboardData).getData('text');
+  if(!/[\t\r\n]/.test(txt.replace(/[\r\n]+$/,'')))return;   // ค่าเดียว → วางตามปกติ
+  e.preventDefault();
+  const r0=+t.dataset.r,c0=+t.dataset.c;
+  if(r0===-1&&c0===0){S.cols=[];S.rows=[]}   // วางที่ชื่อคอลัมน์แรก → แทนที่ทั้งตาราง
+  fillAt(parseDelim(txt,'\t'),r0,c0);
+  renderGrid();schedule();
+});
+// วางแบบ bulk บนพื้นที่ว่างของหน้า (ไม่ได้อยู่ในช่องกรอก) → แทนที่ทั้งตาราง แถวแรก = ชื่อคอลัมน์
+document.addEventListener('paste',e=>{
+  if(e.defaultPrevented||e.target.closest('input,textarea,select'))return;
+  const txt=(e.clipboardData||window.clipboardData).getData('text');
+  if(!txt||!/[\t\r\n]/.test(txt.replace(/[\r\n]+$/,'')))return;
+  e.preventDefault();
+  S.cols=[];S.rows=[];
+  fillAt(parseDelim(txt,'\t'),-1,0);
+  refreshData();schedule();
+});
+$('#addRow').onclick=()=>{S.rows.push(S.cols.map(()=>''));renderGrid();schedule();
+  const w=$('#gridWrap');w.scrollTop=w.scrollHeight};
+$('#addCol').onclick=()=>{ensureSize(S.rows.length-1,S.cols.length);renderGrid();schedule()};
+$('#clearGrid').onclick=()=>{if(MODE==='text'){S.cols=[];S.rows=[]}else resetGrid();refreshData();schedule()};
+$('#impGo').onclick=()=>{
+  const txt=$('#impTxt').value;if(!txt.trim())return;
+  const d=txt.includes('\t')?'\t':',';
+  let data=parseDelim(txt,d);
+  const width=Math.max(...data.map(r=>r.length));
+  data=data.map(r=>{while(r.length<width)r.push('');return r});
+  let names;
+  if($('#impHdr').checked){names=data.shift().map((v,i)=>v.trim()||('COL'+(i+1)))}
+  else names=Array.from({length:width},(_,i)=>'COL'+(i+1));
+  S.cols=names.map(n=>({name:n,role:'val',type:'auto'}));
+  S.rows=data;
+  refreshData();schedule();
+};
+
+/* ---------- conditions ---------- */
+function renderConds(){
+  $('#noCond').classList.toggle('hide',S.conds.length>0);
+  $('#conds').innerHTML=S.conds.map((c,i)=>{
+    const noVal=c.op==='IS NULL'||c.op==='IS NOT NULL';
+    return `<div class="cond">
+      <input type="text" list="colList" data-ci="${i}" data-f="col" value="${esc(c.col)}" placeholder="คอลัมน์">
+      <select data-ci="${i}" data-f="op">${OPS.map(o=>`<option${o===c.op?' selected':''}>${o}</option>`).join('')}</select>
+      <input type="text" data-ci="${i}" data-f="val" value="${esc(c.val)}" placeholder="${c.op==='IN'||c.op==='NOT IN'?'ค่า1, ค่า2, ...':'ค่า'}"${noVal?' disabled':''}>
+      <select data-ci="${i}" data-f="type" title="ชนิดค่า"${noVal||/LIKE/.test(c.op)?' disabled':''}>${['auto','text','number'].map(o=>`<option${o===c.type?' selected':''}>${o}</option>`).join('')}</select>
+      <button class="sm" data-cdel="${i}" title="ลบเงื่อนไข">×</button></div>`}).join('');
+}
+$('#addCond').onclick=()=>{S.conds.push({col:'',op:'=',val:'',type:'auto'});renderConds();schedule()};
+$('#conds').addEventListener('input',e=>{const t=e.target;if(t.dataset.ci===undefined)return;S.conds[+t.dataset.ci][t.dataset.f]=t.value;schedule()});
+$('#conds').addEventListener('change',e=>{const t=e.target;if(t.dataset.f==='op'){S.conds[+t.dataset.ci].op=t.value;renderConds();schedule()}else if(t.dataset.f==='type'){S.conds[+t.dataset.ci].type=t.value;schedule()}});
+// วางหลายค่า (เช่น คอลัมน์จาก Excel) ในช่องค่าของ IN / NOT IN → คั่นด้วย comma
+$('#conds').addEventListener('paste',e=>{
+  const t=e.target;if(t.dataset.f!=='val')return;
+  const c=S.conds[+t.dataset.ci];if(c.op!=='IN'&&c.op!=='NOT IN')return;
+  const txt=(e.clipboardData||window.clipboardData).getData('text');
+  if(!/[\t\r\n]/.test(txt.replace(/[\r\n]+$/,'')))return;
+  e.preventDefault();
+  const items=txt.split(/[\t\r\n]+/).map(s=>s.trim()).filter(Boolean).join(', ');
+  t.setRangeText((t.value.slice(0,t.selectionStart).trim()&&!/,\s*$/.test(t.value.slice(0,t.selectionStart))?', ':'')+items,t.selectionStart,t.selectionEnd,'end');
+  c.val=t.value;schedule();
+});
+$('#conds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.cdel===undefined)return;S.conds.splice(+b.dataset.cdel,1);renderConds();schedule()});
+
+/* ---------- operation / options ---------- */
+function setOp(op){
+  S.op=op;
+  document.querySelectorAll('#ops button').forEach(b=>b.classList.toggle('on',b.dataset.op===op));
+  $('#hint').innerHTML=HINTS[op];
+  $('#optSel').classList.toggle('hide',op!=='select');
+  $('#optIns').classList.toggle('hide',op!=='insert');
+  $('#optDel').classList.toggle('hide',op!=='delete');
+  $('#optSafe').classList.toggle('hide',op!=='update'&&op!=='delete');
+  schedule();
+}
+function setDialect(d){
+  S.dialect=d;
+  document.querySelectorAll('#dialect button').forEach(b=>b.classList.toggle('on',b.dataset.d===d));
+  $('#selTopLbl').textContent=ORA()?'FETCH FIRST':'TOP';
+  $('#insBatch').parentElement.lastChild.textContent=ORA()?' รวมหลายแถวต่อ 1 INSERT ALL (ชุดละ ≤ 500)':' รวมหลายแถวต่อ 1 INSERT (ชุดละ ≤ 1000)';
+  schedule();
+}
+$('#ops').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setOp(b.dataset.op)});
+$('#dialect').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setDialect(b.dataset.d)});
+['#tbl','#selCols','#selTop','#selOrder','#selGroup','#selHaving'].forEach(s=>$(s).addEventListener('input',schedule));
+['#nullEmpty','#nPrefix','#insBatch','#delBatch','#selDistinct','#txWrap','#bakWrap'].forEach(s=>$(s).addEventListener('change',schedule));
+
+/* ---------- SQL generation ---------- */
+// SQL Server: [name] · Oracle: ไม่ใส่ quote ถ้าเป็นชื่อปกติ (เพราะ "name" ใน Oracle แยกตัวพิมพ์เล็ก/ใหญ่) ไม่งั้นใส่ "..."
+const q=id=>{
+  const n=String(id).trim().replace(/^\[(.*)\]$/,'$1').replace(/^"(.*)"$/,'$1');
+  if(ORA())return /^[A-Za-z][A-Za-z0-9_$#]*$/.test(n)?n:'"'+n.replace(/"/g,'""')+'"';
+  return '['+n.replace(/]/g,']]')+']';
+};
+// รายการ IN: Oracle จำกัด 1000 ค่าต่อ IN (ORA-01795) → แบ่งเป็นหลายชุด
+function inList(name,lits,not){
+  const op=not?'NOT IN':'IN',size=ORA()?1000:Infinity,parts=[];
+  for(let i=0;i<lits.length;i+=size===Infinity?lits.length:size)parts.push(`${name} ${op} (${lits.slice(i,i+size).join(', ')})`);
+  return parts.length>1?`(${parts.join(not?' AND ':' OR ')})`:parts[0];
+}
+const qTable=t=>t.split('.').map(p=>p.trim()).filter(Boolean).map(q).join('.');
+const NUM_AUTO=/^-?(0|[1-9]\d{0,14})(\.\d+)?$/;
+const str=v=>($('#nPrefix').checked?'N':'')+"'"+String(v).replace(/'/g,"''")+"'";
+function lit(v,type){
+  v=v==null?'':String(v);
+  const t=v.trim();
+  if(t===''&&$('#nullEmpty').checked)return 'NULL';
+  if(type==='number'){
+    if(/^-?\d+(\.\d+)?$/.test(t))return t;
+    W.add(`ค่า "${v}" ไม่ใช่ตัวเลข แต่คอลัมน์ถูกกำหนดเป็น number — ใส่เป็นข้อความแทน`);
+  }else if(type==='auto'&&NUM_AUTO.test(t))return t;
+  return str(v);
+}
+const eq=(c,row)=>{const l=lit(row[c.i],c.type);return l==='NULL'?`${q(c.name)} IS NULL`:`${q(c.name)} = ${l}`};
+
+function condParts(){
+  return S.conds.filter(c=>c.col.trim()).map(c=>{
+    const n=q(c.col),op=c.op;
+    if(op==='IS NULL'||op==='IS NOT NULL')return `${n} ${op}`;
+    if(op==='IN'||op==='NOT IN'){
+      const items=c.val.split(/[,\n]/).map(s=>s.trim()).filter(s=>s!=='');
+      if(!items.length){W.add(`เงื่อนไข ${c.col} ${op} ไม่มีค่า — ข้ามเงื่อนไขนี้`);return null}
+      const ty=c.type!=='auto'?c.type:(items.every(x=>NUM_AUTO.test(x))?'number':'text');
+      return inList(n,items.map(x=>lit(x,ty)),op==='NOT IN');
+    }
+    if(op==='LIKE'||op==='NOT LIKE')return `${n} ${op} ${str(c.val)}`;
+    const l=lit(c.val,c.type);
+    if(l==='NULL'){
+      if(op==='=')return `${n} IS NULL`;
+      if(op==='<>')return `${n} IS NOT NULL`;
+      W.add(`เงื่อนไข ${c.col} ${op} ไม่มีค่า — ข้ามเงื่อนไขนี้`);return null;
+    }
+    return `${n} ${op} ${l}`;
+  }).filter(Boolean);
+}
+// เงื่อนไขรวมจาก Key ของทุกแถว (ใช้กับ SELECT และ DELETE แบบรวม)
+function rowsClause(rows,keys){
+  if(keys.length===1){
+    const k=keys[0],vals=[];let hasNull=false;const seen=new Set();
+    rows.forEach(r=>{const l=lit(r[k.i],k.type);if(l==='NULL')hasNull=true;else if(!seen.has(l)){seen.add(l);vals.push(l)}});
+    const p=[];
+    if(vals.length)p.push(vals.length===1?`${q(k.name)} = ${vals[0]}`:inList(q(k.name),vals,false));
+    if(hasNull)p.push(`${q(k.name)} IS NULL`);
+    return p.length>1?`(${p.join(' OR ')})`:p[0];
+  }
+  const seen=new Set(),g=[];
+  rows.forEach(r=>{const s=keys.map(k=>eq(k,r)).join(' AND ');if(!seen.has(s)){seen.add(s);g.push(`(${s})`)}});
+  return g.length>1?`(${g.join('\n   OR ')})`:g[0];
+}
+
+function build(){
+  W=new Set();
+  const T=$('#tbl').value.trim();
+  if(!T)return {sql:'-- กรุณาระบุชื่อตาราง',n:0};
+  const tbl=qTable(T),op=S.op;
+  const rows=S.rows.filter(r=>r.some(v=>String(v??'').trim()!==''));
+  // auto ตัดสินทั้งคอลัมน์: เป็นตัวเลขทุกค่า → number, มิฉะนั้น → text (กันชนิดปนใน IN)
+  const cols=S.cols.map((c,i)=>({...c,i,type:c.type!=='auto'?c.type:
+    (rows.every(r=>{const t=String(r[i]??'').trim();return t===''||NUM_AUTO.test(t)})?'number':'text')})).filter(c=>c.name.trim());
+  const keys=cols.filter(c=>c.role==='key'),vals=cols.filter(c=>c.role==='val');
+  const cp=condParts();
+  const whereOf=parts=>parts.length?'\nWHERE '+parts.join('\n  AND '):'';
+  const stmts=[];
+
+  if(op==='select'){
+    let parts=[];
+    if(keys.length&&rows.length)parts.push(rowsClause(rows,keys));
+    else if(keys.length)W.add('มีคอลัมน์ Key แต่ไม่มีข้อมูลในตาราง — ไม่ได้ใช้ Key เป็นเงื่อนไข');
+    parts=parts.concat(cp);
+    const v=s=>$(s).value.trim();
+    let top=v('#selTop');
+    if(top&&!/^\d+$/.test(top)){W.add(`${ORA()?'FETCH FIRST':'TOP'} ต้องเป็นตัวเลข — ไม่ได้ใส่`);top=''}
+    const dist=$('#selDistinct').checked?'DISTINCT ':'';
+    stmts.push(`SELECT ${dist}${top&&!ORA()?'TOP '+top+' ':''}${v('#selCols')||'*'}\nFROM ${tbl}${whereOf(parts)}`+
+      (v('#selGroup')?'\nGROUP BY '+v('#selGroup'):'')+(v('#selHaving')?'\nHAVING '+v('#selHaving'):'')+
+      (v('#selOrder')?'\nORDER BY '+v('#selOrder'):'')+(top&&ORA()?`\nFETCH FIRST ${top} ROWS ONLY`:'')+';');
+  }
+
+  else if(op==='insert'){
+    if(!vals.length)W.add('ไม่มีคอลัมน์ที่เป็น "ค่า" สำหรับ INSERT');
+    else if(!rows.length)W.add('ไม่มีข้อมูลแถวสำหรับ INSERT');
+    else{
+      const head=`INSERT INTO ${tbl} (${vals.map(c=>q(c.name)).join(', ')})`;
+      const tuple=r=>'('+vals.map(c=>lit(r[c.i],c.type)).join(', ')+')';
+      if($('#insBatch').checked&&ORA()){
+        // Oracle (ก่อน 23ai) ไม่รองรับ VALUES หลายชุด → ใช้ INSERT ALL
+        const into=`INTO ${tbl} (${vals.map(c=>q(c.name)).join(', ')}) VALUES `;
+        for(let i=0;i<rows.length;i+=500)stmts.push(`INSERT ALL\n  ${rows.slice(i,i+500).map(r=>into+tuple(r)).join('\n  ')}\nSELECT 1 FROM DUAL;`);
+      }else if($('#insBatch').checked){
+        for(let i=0;i<rows.length;i+=1000)stmts.push(`${head}\nVALUES\n  ${rows.slice(i,i+1000).map(tuple).join(',\n  ')};`);
+      }else rows.forEach(r=>stmts.push(`${head} VALUES ${tuple(r)};`));
+      if(keys.length)W.add('คอลัมน์ Key ไม่ถูกใช้ใน INSERT');
+    }
+  }
+
+  else if(op==='update'){
+    if(!vals.length)W.add('ไม่มีคอลัมน์ที่เป็น "ค่า" ให้ SET');
+    else if(!keys.length&&!cp.length)W.add('UPDATE ไม่มี Key และไม่มีเงื่อนไข — ไม่สร้างคำสั่ง (จะอัปเดตทั้งตาราง)');
+    else if(!rows.length)W.add('ไม่มีข้อมูลแถวสำหรับ UPDATE');
+    else{
+      if(!keys.length&&rows.length>1)W.add('ไม่มี Key: ทุกแถวจะ UPDATE ด้วยเงื่อนไขเดียวกัน — ตรวจสอบก่อนใช้');
+      rows.forEach(r=>{
+        const set=vals.map(c=>`${q(c.name)} = ${lit(r[c.i],c.type)}`).join(',\n    ');
+        stmts.push(`UPDATE ${tbl}\nSET ${set}${whereOf(keys.map(k=>eq(k,r)).concat(cp))};`);
+      });
+    }
+  }
+
+  else if(op==='delete'){
+    if(!keys.length&&!cp.length)W.add('DELETE ไม่มี Key และไม่มีเงื่อนไข — ไม่สร้างคำสั่ง (จะลบทั้งตาราง)');
+    else if(!keys.length)stmts.push(`DELETE FROM ${tbl}${whereOf(cp)};`);
+    else if(!rows.length)W.add('มีคอลัมน์ Key แต่ไม่มีข้อมูลแถวสำหรับ DELETE');
+    else if($('#delBatch').checked)stmts.push(`DELETE FROM ${tbl}${whereOf([rowsClause(rows,keys)].concat(cp))};`);
+    else rows.forEach(r=>stmts.push(`DELETE FROM ${tbl}${whereOf(keys.map(k=>eq(k,r)).concat(cp))};`));
+  }
+
+  if(!stmts.length)return {sql:'-- (ไม่มีคำสั่งที่สร้างได้)',n:0};
+  let sql=stmts.join(op==='insert'&&$('#insBatch').checked?'\n\n':'\n');
+  if(op==='update'||op==='delete')sql=wrapSafe(sql,{T,tbl,op,rows,keys,vals,cp,whereOf});
+  return {sql,n:stmts.length};
+}
+
+// ครอบ UPDATE / DELETE ให้ย้อนกลับได้: backup → คำสั่ง → COMMIT/ROLLBACK + สคริปต์ย้อนกลับ
+function wrapSafe(body,{T,tbl,op,rows,keys,vals,cp,whereOf}){
+  const tx=$('#txWrap').checked,bak=$('#bakWrap').checked;
+  if(!tx&&!bak)return body;
+  const out=[];
+  let bakTbl='';
+  if(bak){
+    const parts=T.split('.').map(p=>p.trim().replace(/^\[(.*)\]$/,'$1').replace(/^"(.*)"$/,'$1')).filter(Boolean);
+    parts[parts.length-1]+='_BK'+STAMP;
+    if(ORA()&&parts[parts.length-1].length>30)W.add(`ชื่อตาราง backup ยาว ${parts[parts.length-1].length} ตัวอักษร — Oracle ก่อน 12.2 จำกัด 30 ตัวอักษร`);
+    bakTbl=parts.map(q).join('.');
+  }
+  const allWhere=whereOf((keys.length&&rows.length?[rowsClause(rows,keys)]:[]).concat(cp));
+  if(ORA()){
+    if(bak)out.push('-- ===== 1) สำรองข้อมูลที่จะถูกแก้ (CREATE TABLE เป็น DDL → Oracle COMMIT อัตโนมัติ จึงต้องทำก่อน) =====',
+      `CREATE TABLE ${bakTbl} AS\nSELECT * FROM ${tbl}${allWhere};`,'');
+    out.push(`-- ===== ${bak?'2':'1'}) คำสั่ง${tx?' (Oracle เริ่ม transaction อัตโนมัติ — ยังไม่ถาวรจนกว่าจะ COMMIT)':''} =====`,body);
+    if(tx)out.push('','-- ===== ตรวจผล (จำนวนแถวที่ถูกแก้) แล้วเลือกรันอย่างใดอย่างหนึ่ง =====','-- COMMIT;','-- ROLLBACK;');
+  }else{
+    if(tx)out.push('SET XACT_ABORT ON;  -- ถ้ามี error จะ ROLLBACK อัตโนมัติ','BEGIN TRAN;','');
+    if(bak)out.push('-- ===== 1) สำรองข้อมูลที่จะถูกแก้ =====',`SELECT *\nINTO ${bakTbl}\nFROM ${tbl}${allWhere};`,'');
+    out.push(`-- ===== ${bak?'2':'1'}) คำสั่ง =====`,body);
+    if(tx)out.push('','-- ===== ตรวจผล (จำนวนแถวที่ถูกแก้) แล้วเลือกรันอย่างใดอย่างหนึ่ง — อย่าปล่อย transaction ค้าง (ตารางจะถูก lock) =====','-- COMMIT TRAN;','-- ROLLBACK TRAN;');
+  }
+  if(bak){
+    let undo;
+    if(op==='update'){
+      if(!keys.length){
+        undo='-- ไม่มีคอลัมน์ Key จึงสร้างสคริปต์ย้อนกลับอัตโนมัติไม่ได้ — ใช้ข้อมูลในตาราง backup กู้คืนเอง';
+        W.add('UPDATE ไม่มีคอลัมน์ Key — สร้างสคริปต์ย้อนกลับอัตโนมัติไม่ได้ (ยังมีตาราง backup)');
+      }else{
+        const on=keys.map(k=>`t.${q(k.name)} = b.${q(k.name)}`).join(' AND ');
+        const set=vals.map(c=>`t.${q(c.name)} = b.${q(c.name)}`).join(',\n    ');
+        undo=ORA()
+          ?`MERGE INTO ${tbl} t\nUSING ${bakTbl} b\nON (${on})\nWHEN MATCHED THEN UPDATE SET\n    ${set};\n-- COMMIT;`
+          :`UPDATE t\nSET ${set}\nFROM ${tbl} t\nJOIN ${bakTbl} b ON ${on};`;
+      }
+    }else{
+      undo=`INSERT INTO ${tbl}\nSELECT * FROM ${bakTbl};`+(ORA()?'\n-- COMMIT;':
+        '\n-- ถ้าตารางมีคอลัมน์ IDENTITY: SET IDENTITY_INSERT '+tbl+' ON; และระบุชื่อคอลัมน์ทั้ง INSERT และ SELECT แทน *');
+    }
+    out.push('','/* ===== สคริปต์ย้อนกลับ (ใช้เมื่อ COMMIT ไปแล้วและต้องการคืนค่าเดิม) =====',undo,
+      '-- เมื่อไม่ต้องการแล้ว: DROP TABLE '+bakTbl+';','*/');
+  }
+  return out.join('\n');
+}
+
+/* ---------- output ---------- */
+function hl(sql){
+  if(sql.length>300000)return esc(sql);
+  const re=/(--[^\n]*|\/\*[\s\S]*?\*\/)|('(?:[^']|'')*')|(\[[^\]]*\]|"[^"]*")|\b(SELECT|TOP|DISTINCT|FROM|WHERE|AND|OR|INSERT|INTO|VALUES|UPDATE|SET|DELETE|IN|NOT|IS|NULL|LIKE|GROUP|HAVING|ORDER|BY|FETCH|FIRST|ROWS|ONLY|ALL|DUAL|BEGIN|TRAN|COMMIT|ROLLBACK|MERGE|USING|ON|WHEN|MATCHED|THEN|JOIN|CREATE|TABLE|AS|DROP|XACT_ABORT)\b|(-?\b\d+(?:\.\d+)?\b)/gi;
+  let out='',last=0,m;
+  while((m=re.exec(sql))){
+    out+=esc(sql.slice(last,m.index));
+    const cls=m[1]?'c':m[2]?'s':m[3]?'i':m[4]?'k':'n';
+    out+=`<span class="${cls}">${esc(m[0])}</span>`;
+    last=re.lastIndex;
+  }
+  return out+esc(sql.slice(last));
+}
+let edited=false;
+function paint(){
+  $('#out').innerHTML=hl(lastSql)+'\n';   // \n ท้ายให้ความสูงตรงกับ textarea
+  syncScroll();
+}
+function syncScroll(){const t=$('#outTxt'),o=$('#out');o.scrollTop=t.scrollTop;o.scrollLeft=t.scrollLeft}
+function generate(){
+  const {sql,n}=build();
+  const w=$('#warns');
+  w.classList.toggle('hide',!W.size);
+  w.innerHTML=[...W].map(x=>`<div>⚠ ${esc(x)}</div>`).join('');
+  // แก้เองอยู่ → ไม่เขียนทับ ให้ผู้ใช้กด "สร้างใหม่" เอง
+  if(edited){$('#regen').textContent='ข้อมูลเปลี่ยน — สร้างใหม่ (ทิ้งการแก้ไข)';return}
+  lastSql=sql;
+  $('#outTxt').value=sql;
+  paint();
+  $('#stat').textContent=n?`${n.toLocaleString()} คำสั่ง · ${sql.length.toLocaleString()} ตัวอักษร`:'';
+  if(n){clearTimeout(tmLog);tmLog=setTimeout(()=>logAdd('gen',sql,false),2000)}   // บันทึกเมื่อหยุดแก้ 2 วินาที
+}
+
+/* ---------- ประวัติ (log) — เก็บใน localStorage ของเบราว์เซอร์นี้เท่านั้น ---------- */
+const LOG_KEY='sqlqb.log.v1',LOG_MAX=300;
+let tmLog;
+function logLoad(){try{return JSON.parse(localStorage.getItem(LOG_KEY)||'[]')}catch(_){return []}}
+function logSave(list){
+  // ถ้าพื้นที่เต็ม ตัดรายการเก่าที่สุดออกทีละรายการจนบันทึกได้
+  while(true){
+    try{localStorage.setItem(LOG_KEY,JSON.stringify(list));return true}
+    catch(_){if(list.length<=1)return false;list.pop()}
+  }
+}
+const OPTS=['nullEmpty','nPrefix','insBatch','delBatch','txWrap','bakWrap','selDistinct'];
+const SELS=['selCols','selTop','selGroup','selHaving','selOrder'];
+function snapshot(){
+  return {tbl:$('#tbl').value,op:S.op,dialect:S.dialect,
+    opts:Object.fromEntries(OPTS.map(k=>[k,$('#'+k).checked])),
+    sel:Object.fromEntries(SELS.map(k=>[k,$('#'+k).value])),
+    cols:S.cols.map(c=>({name:c.name,role:c.role,type:c.type})),
+    rows:S.rows.filter(r=>r.some(v=>String(v??'').trim()!=='')),
+    conds:S.conds.map(c=>({...c}))};
+}
+function logAdd(kind,sql,isEdited){
+  const list=logLoad();
+  // "สร้าง" ซ้ำกับรายการ "สร้าง" ล่าสุด → ไม่บันทึกซ้ำ
+  if(kind==='gen'){const g=list.find(x=>x.kind==='gen');if(g&&g.sql===sql)return}
+  list.unshift({id:Date.now()+'-'+Math.random().toString(36).slice(2,7),t:Date.now(),kind,edited:isEdited,sql,input:snapshot()});
+  if(list.length>LOG_MAX)list.length=LOG_MAX;
+  if(!logSave(list))W.add('บันทึกประวัติไม่ได้ (พื้นที่เบราว์เซอร์เต็มหรือถูกปิดไว้)');
+  if(!$('#hist').classList.contains('hide'))renderHist();
+}
+const fmtTime=t=>{const d=new Date(t),p=n=>String(n).padStart(2,'0');return `${p(d.getDate())}/${p(d.getMonth()+1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`};
+function renderHist(){
+  const all=logLoad(),f=$('#histFilter').value,list=f?all.filter(x=>x.kind===f):all;
+  $('#histCount').textContent=`${list.length} รายการ · เก็บในเบราว์เซอร์นี้เท่านั้น (สูงสุด ${LOG_MAX})`;
+  $('#histList').innerHTML=list.length?list.map(x=>{
+    const i=x.input||{},nRows=(i.rows||[]).length;
+    return `<div class="hi">
+      <div class="hm"><span class="htag ${x.kind}">${x.kind==='copy'?'คัดลอก':'สร้าง'}</span>${x.edited?'<span class="htag ed">แก้เอง</span>':''}${esc(fmtTime(x.t))} · ${esc((i.op||'').toUpperCase())} · ${i.dialect==='oracle'?'Oracle':'SQL Server'} · ${esc(i.tbl||'-')} · ${nRows} แถว</div>
+      <pre>${esc(x.sql.split('\n').slice(0,3).join('\n'))}</pre>
+      <div class="ha"><button data-hopen="${esc(x.id)}">เปิด SQL</button><button data-hload="${esc(x.id)}">โหลดข้อมูลกลับ</button><button data-hdel="${esc(x.id)}">ลบ</button></div>
+    </div>`}).join(''):'<div style="color:#64748b">ยังไม่มีประวัติ</div>';
+}
+function restore(i){
+  $('#tbl').value=i.tbl||'';
+  OPTS.forEach(k=>{if(i.opts&&k in i.opts)$('#'+k).checked=!!i.opts[k]});
+  SELS.forEach(k=>{if(i.sel&&k in i.sel)$('#'+k).value=i.sel[k]});
+  S.cols=(i.cols||[]).map(c=>({...c}));S.rows=(i.rows||[]).map(r=>[...r]);S.conds=(i.conds||[]).map(c=>({...c}));
+  renderConds();refreshData();
+  setDialect(i.dialect||'mssql');setOp(i.op||'select');
+}
+$('#histBtn').onclick=()=>{const h=$('#hist');h.classList.toggle('hide');if(!h.classList.contains('hide'))renderHist()};
+$('#histClose').onclick=()=>$('#hist').classList.add('hide');
+$('#histFilter').onchange=renderHist;
+$('#histClear').onclick=()=>{
+  const b=$('#histClear');
+  if(b.dataset.armed){logSave([]);delete b.dataset.armed;b.textContent='ล้างทั้งหมด';renderHist();return}
+  b.dataset.armed='1';b.textContent='กดอีกครั้งเพื่อยืนยัน';setTimeout(()=>{delete b.dataset.armed;b.textContent='ล้างทั้งหมด'},3000);
+};
+$('#histList').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const list=logLoad(),id=b.dataset.hopen||b.dataset.hload||b.dataset.hdel,x=list.find(y=>y.id===id);if(!x)return;
+  if(b.dataset.hdel){logSave(list.filter(y=>y.id!==id));renderHist();return}
+  $('#hist').classList.add('hide');
+  if(b.dataset.hload){
+    edited=false;$('#editBadge').classList.add('hide');$('#regen').classList.add('hide');
+    restore(x.input||{});
+  }else{
+    // เปิด SQL เดิมในกล่อง Result (ถือเป็นการแก้เอง — ไม่ถูกเขียนทับจนกด "สร้างใหม่")
+    clearTimeout(tm);
+    lastSql=x.sql;$('#outTxt').value=x.sql;paint();
+    edited=true;$('#editBadge').classList.remove('hide');$('#regen').classList.remove('hide');$('#regen').textContent='สร้างใหม่ (ทิ้งการแก้ไข)';
+    $('#stat').textContent=`${x.sql.length.toLocaleString()} ตัวอักษร`;
+  }
+});
+
+$('#outTxt').addEventListener('input',e=>{
+  lastSql=e.target.value;
+  paint();
+  if(!edited){edited=true;$('#editBadge').classList.remove('hide');$('#regen').classList.remove('hide');$('#regen').textContent='สร้างใหม่ (ทิ้งการแก้ไข)'}
+  $('#stat').textContent=`${lastSql.length.toLocaleString()} ตัวอักษร`;
+});
+$('#outTxt').addEventListener('scroll',syncScroll);
+$('#outTxt').addEventListener('keydown',e=>{   // Tab = เยื้องบรรทัด แทนการย้ายโฟกัส
+  if(e.key==='Tab'&&!e.shiftKey&&!e.ctrlKey&&!e.altKey){e.preventDefault();const t=e.target;t.setRangeText('  ',t.selectionStart,t.selectionEnd,'end');t.dispatchEvent(new Event('input'))}
+});
+$('#regen').onclick=()=>{
+  edited=false;$('#editBadge').classList.add('hide');$('#regen').classList.add('hide');
+  generate();
+};
+let tm;function schedule(){clearTimeout(tm);tm=setTimeout(generate,120)}
+
+$('#copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(lastSql)}catch(_){
+    const t=document.createElement('textarea');t.value=lastSql;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();
+  }
+  const b=$('#copy');b.textContent='คัดลอกแล้ว ✓';setTimeout(()=>b.textContent='คัดลอก',1200);
+  if(lastSql&&!lastSql.startsWith('-- (')&&!lastSql.startsWith('-- กรุณา'))logAdd('copy',lastSql,edited);
+};
+$('#dl').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([lastSql+'\n'],{type:'text/plain;charset=utf-8'}));
+  a.download='query.sql';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500);
+};
+
+/* ---------- init ---------- */
+// เริ่มที่โหมดข้อความ (ว่าง) — ส่วนมากวางเป็น text
+S.cols=[];S.rows=[];renderConds();setOp('select');setMode('text',true);generate();
+</script>
+</body>
+</html>
