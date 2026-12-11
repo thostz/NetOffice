@@ -74,8 +74,15 @@ button.sm{padding:2px 8px;font-size:12px}
 #bar .grow{flex:1}
 #warns{background:#451a03;color:#fcd34d;font-size:12px;padding:6px 12px;border-bottom:1px solid #78350f}
 #warns div{margin:1px 0}
-#out{flex:1;margin:0;padding:12px;overflow:auto;color:#e2e8f0;font:12.5px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre;tab-size:2}
-#out .k{color:#7dd3fc;font-weight:600}#out .s{color:#86efac}#out .n{color:#fdba74}#out .i{color:#e2e8f0}#out .c{color:#94a3b8}
+/* Result แก้ไขได้: textarea โปร่งใสวางทับ pre ที่ลงสีไว้ (ตัวอักษร/ระยะต้องตรงกันทุกจุด) */
+#ed{flex:1;position:relative;min-height:0}
+#out,#outTxt{position:absolute;inset:0;margin:0;padding:12px;border:0;font:12.5px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre;tab-size:2;overflow:auto;letter-spacing:0}
+#out{color:#e2e8f0;overflow:hidden;pointer-events:none}
+#outTxt{background:transparent;color:transparent;caret-color:#f8fafc;resize:none;outline:none;border-radius:0}
+#outTxt::selection{background:rgba(125,211,252,.3)}
+#outTxt:focus{box-shadow:inset 0 0 0 1px #334155}
+#editBadge{background:#78350f;color:#fde68a;border-radius:9px;padding:1px 8px}
+#out .k{color:#7dd3fc}#out .s{color:#86efac}#out .n{color:#fdba74}#out .i{color:#e2e8f0}#out .c{color:#94a3b8}
 @media(max-width:900px){#app{grid-template-columns:1fr;grid-template-rows:auto minmax(320px,1fr)}#left{border-right:0}body{height:auto;min-height:100vh}}
 </style>
 </head>
@@ -145,7 +152,7 @@ button.sm{padding:2px 8px;font-size:12px}
 
     <div class="row" style="padding:6px 12px;background:#fafafa;border-top:1px solid var(--bd);border-bottom:0">
       <b style="font-size:13px">ข้อมูล</b>
-      <div class="seg" id="mode"><button data-m="grid" class="on">ตาราง</button><button data-m="text">ข้อความ</button></div>
+      <div class="seg" id="mode"><button data-m="text">ข้อความ</button><button data-m="grid">ตาราง</button></div>
       <span class="mut" id="gridInfo"></span>
       <span style="flex:1"></span>
       <button class="sm gridOnly" id="addRow">+ แถว</button>
@@ -164,11 +171,13 @@ button.sm{padding:2px 8px;font-size:12px}
     <h2 class="ph">Result</h2>
     <div id="bar">
       <span id="stat" class="grow"></span>
+      <span id="editBadge" class="hide">แก้ไขเองแล้ว</span>
+      <button id="regen" class="hide" title="ทิ้งสิ่งที่แก้เอง แล้วสร้าง query ใหม่จากข้อมูลฝั่งซ้าย">สร้างใหม่ (ทิ้งการแก้ไข)</button>
       <button id="copy">คัดลอก</button>
       <button id="dl">ดาวน์โหลด .sql</button>
     </div>
     <div id="warns" class="hide"></div>
-    <pre id="out"></pre>
+    <div id="ed"><pre id="out" aria-hidden="true"></pre><textarea id="outTxt" spellcheck="false" wrap="off" aria-label="SQL ที่สร้าง (แก้ไขได้)"></textarea></div>
   </div>
 </div>
 <datalist id="colList"></datalist>
@@ -312,7 +321,7 @@ function refreshData(){
   if(MODE==='text'){$('#rawTxt').value=toText();renderColBar();updateInfo();refreshColList()}
   else renderGrid();
 }
-function setMode(m){
+function setMode(m,noFocus){
   if(m===MODE)return;
   MODE=m;
   document.querySelectorAll('#mode button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
@@ -321,7 +330,7 @@ function setMode(m){
   $('#textWrap').classList.toggle('hide',m!=='text');
   if(m==='grid'&&!S.cols.length)resetGrid();
   refreshData();
-  if(m==='text')$('#rawTxt').focus();
+  if(m==='text'&&!noFocus)$('#rawTxt').focus();
 }
 $('#mode').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)});
 let tmTxt;
@@ -623,15 +632,38 @@ function hl(sql){
   }
   return out+esc(sql.slice(last));
 }
+let edited=false;
+function paint(){
+  $('#out').innerHTML=hl(lastSql)+'\n';   // \n ท้ายให้ความสูงตรงกับ textarea
+  syncScroll();
+}
+function syncScroll(){const t=$('#outTxt'),o=$('#out');o.scrollTop=t.scrollTop;o.scrollLeft=t.scrollLeft}
 function generate(){
   const {sql,n}=build();
-  lastSql=sql;
-  $('#out').innerHTML=hl(sql);
-  $('#stat').textContent=n?`${n.toLocaleString()} คำสั่ง · ${sql.length.toLocaleString()} ตัวอักษร`:'';
   const w=$('#warns');
   w.classList.toggle('hide',!W.size);
   w.innerHTML=[...W].map(x=>`<div>⚠ ${esc(x)}</div>`).join('');
+  // แก้เองอยู่ → ไม่เขียนทับ ให้ผู้ใช้กด "สร้างใหม่" เอง
+  if(edited){$('#regen').textContent='ข้อมูลเปลี่ยน — สร้างใหม่ (ทิ้งการแก้ไข)';return}
+  lastSql=sql;
+  $('#outTxt').value=sql;
+  paint();
+  $('#stat').textContent=n?`${n.toLocaleString()} คำสั่ง · ${sql.length.toLocaleString()} ตัวอักษร`:'';
 }
+$('#outTxt').addEventListener('input',e=>{
+  lastSql=e.target.value;
+  paint();
+  if(!edited){edited=true;$('#editBadge').classList.remove('hide');$('#regen').classList.remove('hide');$('#regen').textContent='สร้างใหม่ (ทิ้งการแก้ไข)'}
+  $('#stat').textContent=`${lastSql.length.toLocaleString()} ตัวอักษร`;
+});
+$('#outTxt').addEventListener('scroll',syncScroll);
+$('#outTxt').addEventListener('keydown',e=>{   // Tab = เยื้องบรรทัด แทนการย้ายโฟกัส
+  if(e.key==='Tab'&&!e.shiftKey&&!e.ctrlKey&&!e.altKey){e.preventDefault();const t=e.target;t.setRangeText('  ',t.selectionStart,t.selectionEnd,'end');t.dispatchEvent(new Event('input'))}
+});
+$('#regen').onclick=()=>{
+  edited=false;$('#editBadge').classList.add('hide');$('#regen').classList.add('hide');
+  generate();
+};
 let tm;function schedule(){clearTimeout(tm);tm=setTimeout(generate,120)}
 
 $('#copy').onclick=async()=>{
@@ -647,7 +679,8 @@ $('#dl').onclick=()=>{
 };
 
 /* ---------- init ---------- */
-resetGrid();renderGrid();renderConds();setOp('select');generate();
+// เริ่มที่โหมดข้อความ (ว่าง) — ส่วนมากวางเป็น text
+S.cols=[];S.rows=[];renderConds();setOp('select');setMode('text',true);generate();
 </script>
 </body>
 </html>
