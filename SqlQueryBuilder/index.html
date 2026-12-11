@@ -11,6 +11,8 @@ body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Tahoma,sans-seri
 header{background:#111827;color:#fff;padding:8px 16px;display:flex;align-items:center;gap:12px}
 header h1{font-size:16px;margin:0;font-weight:600}
 header .sub{color:#9ca3af;font-size:12px}
+header .by{margin-left:auto;color:#93c5fd;font-size:12px;text-decoration:none;white-space:nowrap}
+header .by:hover{text-decoration:underline}
 #app{flex:1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:0}
 .pane{display:flex;flex-direction:column;min-height:0;min-width:0}
 #left{border-right:1px solid var(--bd);background:var(--panel)}
@@ -100,7 +102,7 @@ button.sm{padding:2px 8px;font-size:12px}
 </style>
 </head>
 <body>
-<header><h1>SQL Query Builder</h1><span class="sub">สร้างคำสั่ง SELECT / INSERT / UPDATE / DELETE จากข้อมูลในตาราง &middot; SQL Server / Oracle &middot; สร้างข้อความ SQL เท่านั้น ไม่เชื่อมต่อฐานข้อมูล</span></header>
+<header><h1>SQL Query Builder</h1><span class="sub">สร้างคำสั่ง SELECT / INSERT / UPDATE / DELETE จากข้อมูลในตาราง &middot; SQL Server / Oracle &middot; สร้างข้อความ SQL เท่านั้น ไม่เชื่อมต่อฐานข้อมูล</span><a class="by" href="https://thostz.github.io/rukphong-site/#p=profile.html" target="_blank" rel="noopener" title="ดูโปรไฟล์ผู้ออกแบบและสร้าง">ออกแบบและสร้างโดย thostz</a></header>
 <div id="app">
   <div class="pane" id="left">
     <h2 class="ph">Source</h2>
