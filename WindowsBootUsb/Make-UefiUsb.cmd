@@ -11,7 +11,13 @@ if %errorlevel% neq 0 (
 
 set /p ISO=ลากไฟล์ ISO ของ Windows มาวางที่นี่ แล้วกด Enter:
 set ISO=%ISO:"=%
+set USB=
+set /p USB=ตัวอักษรไดรฟ์ USB เช่น D (กด Enter เพื่อเลือกจากรายการ): 
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Make-UefiUsb.ps1" -IsoPath "%ISO%"
+if "%USB%"=="" (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Make-UefiUsb.ps1" -IsoPath "%ISO%"
+) else (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Make-UefiUsb.ps1" -IsoPath "%ISO%" -DriveLetter "%USB%"
+)
 echo.
 pause

@@ -17,20 +17,25 @@
 .PARAMETER IsoPath
     path ของไฟล์ ISO ของ Windows
 
+.PARAMETER DriveLetter
+    ตัวอักษรไดรฟ์ของ USB เช่น D (ใช้แทน -DiskNumber ได้)
+
 .PARAMETER DiskNumber
-    หมายเลขดิสก์ของ USB (ดูได้จาก Get-Disk) ถ้าไม่ใส่ สคริปต์จะแสดงรายการให้เลือก
+    หมายเลขดิสก์ของ USB (ดูได้จาก Get-Disk) ถ้าไม่ใส่ทั้งสองค่า สคริปต์จะแสดงรายการให้เลือก
 
 .PARAMETER PartitionStyle
     GPT  = UEFI อย่างเดียว (แนะนำสำหรับ Windows 11 / เครื่องใหม่)
     MBR  = บูตได้ทั้ง UEFI และ Legacy BIOS (CSM)
 
 .EXAMPLE
-    .\Make-UefiUsb.ps1 -IsoPath D:\Win11_24H2_Thai_x64.iso
+    .\Make-UefiUsb.ps1 -IsoPath C:\Users\me\Downloads\Win11_x64.iso -DriveLetter D
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
     [string]$IsoPath,
+
+    [string]$DriveLetter,
 
     [int]$DiskNumber = -1,
 
@@ -73,6 +78,17 @@ Write-Step 'ไดรฟ์ USB ที่พบ'
 $usbDisks | Format-Table -AutoSize Number, FriendlyName,
     @{ Name = 'Size(GB)'; Expression = { [math]::Round($_.Size / 1GB, 1) } },
     PartitionStyle | Out-Host
+
+if ($DriveLetter) {
+    $letter = $DriveLetter.Trim().TrimEnd(':', '\').ToUpper()
+    $p = Get-Partition -DriveLetter $letter -ErrorAction SilentlyContinue
+    if (-not $p) { throw "ไม่พบไดรฟ์ ${letter}:" }
+    $DiskNumber = $p.DiskNumber
+    Write-Host "ไดรฟ์ ${letter}: อยู่บนดิสก์หมายเลข $DiskNumber"
+    if ((Split-Path -Qualifier $IsoPath).TrimEnd(':').ToUpper() -eq $letter) {
+        throw "ไฟล์ ISO อยู่ในไดรฟ์ ${letter}: ซึ่งจะถูกลบ - ย้าย ISO ไปไว้ไดรฟ์อื่น (เช่น C:) ก่อน"
+    }
+}
 
 if ($DiskNumber -lt 0) {
     $DiskNumber = [int](Read-Host 'พิมพ์หมายเลขดิสก์ (Number) ของ USB ที่จะใช้')
