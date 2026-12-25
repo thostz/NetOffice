@@ -4,8 +4,12 @@
 
 ## เริ่มใช้
 
-1. ติดตั้ง [Python](https://www.python.org/downloads/) 3.9 ขึ้นไป (ถ้ายังไม่มี)
-2. ดับเบิลคลิก `run.bat` ครั้งแรกจะติดตั้ง `pynput` ให้เอง ต้องต่อเน็ต
+**แบบ .exe (ไม่ต้องติดตั้ง Python):** ดับเบิลคลิก `MacroRecorder.exe`
+ไฟล์ได้จากหน้า Actions → workflow `macro-recorder` → รอบล่าสุดที่ผ่าน → Artifacts
+ไฟล์ไม่ได้เซ็นดิจิทัล Windows SmartScreen หรือแอนติไวรัสอาจเตือน
+
+**แบบรันจากโค้ด:** ติดตั้ง [Python](https://www.python.org/downloads/) 3.9 ขึ้นไป แล้วดับเบิลคลิก `run.bat`
+ครั้งแรกจะติดตั้ง `pynput` ให้เอง ต้องต่อเน็ต
 
 ## วิธีใช้
 
