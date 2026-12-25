@@ -17,7 +17,7 @@ A_KEY = keyboard.KeyCode.from_vk(0x41) if sys.platform == "win32" else "a"
 
 
 def is_a(k):
-    return getattr(k, "vk", None) == 0x41 or getattr(k, "char", None) in ("a", "A")
+    return getattr(k, "vk", None) == (0 if mr.MAC else 0x41) or getattr(k, "char", None) in ("a", "A")
 
 
 class Fake:
@@ -325,6 +325,7 @@ class EndToEnd(unittest.TestCase):
             time.sleep(0.005)
         if errors:
             raise errors[0]
+        print("steps:", app.steps.get(0, "end"))
         # มาโครที่อัดต้องเข้าประวัติ ถูกเลือกไว้ และมีภาพ
         self.assertEqual(app.history.ids(), [app.current])
         self.assertEqual(app.tree.selection(), (app.current,))
