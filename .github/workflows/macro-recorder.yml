@@ -31,3 +31,21 @@ jobs:
         if errorlevel 1 exit /b 1
         ping -n 6 127.0.0.1 >nul
         tasklist /v /fi "imagename eq pythonw.exe" | findstr /c:"Macro Recorder"
+
+    - name: Build MacroRecorder.exe
+      run: |
+        pip install pyinstaller==6.22.3
+        pyinstaller --noconfirm --onefile --windowed --name MacroRecorder macro_recorder.py
+    - name: MacroRecorder.exe starts
+      shell: cmd
+      run: |
+        taskkill /f /im pythonw.exe
+        start "" dist\MacroRecorder.exe
+        ping -n 13 127.0.0.1 >nul
+        tasklist /v /fi "imagename eq MacroRecorder.exe" | findstr /c:"Macro Recorder" || exit /b 1
+        taskkill /f /im MacroRecorder.exe
+    - uses: actions/upload-artifact@v4
+      with:
+        name: MacroRecorder
+        path: MacroRecorder/dist/MacroRecorder.exe
+        if-no-files-found: error

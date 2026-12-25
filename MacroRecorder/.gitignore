@@ -2,3 +2,6 @@
 __pycache__/
 # recorded macros can contain anything that was typed
 *.json
+build/
+dist/
+*.spec
