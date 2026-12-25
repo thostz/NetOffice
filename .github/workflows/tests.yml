@@ -38,6 +38,10 @@ jobs:
       with:
         dotnet-version: '7.0.201'
 
+    # Without this the newest SDK on the runner is used, which no longer matches packages.lock.json
+    - name: Use the installed .NET SDK
+      run: dotnet new globaljson --sdk-version 7.0.201 --roll-forward disable --force
+
     - name: Setup MSBuild
       uses: microsoft/setup-msbuild@v2
 
