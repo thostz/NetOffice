@@ -1,6 +1,7 @@
-"""Macro Recorder: อัดเมาส์/คีย์บอร์ดแล้วเล่นซ้ำ (Windows)
+"""Macro Recorder: อัดเมาส์/คีย์บอร์ดแล้วเล่นซ้ำ (Windows, macOS)
 
 F8 = เริ่ม/หยุดอัด, F9 = เริ่ม/หยุดเล่น  (ระหว่างเล่น กดปุ่มไหนก็หยุดทันที)
+บน Mac ปกติต้องกด Fn ร่วมด้วย
 """
 import contextlib
 import json
@@ -22,12 +23,46 @@ if sys.platform == "win32":
 from PIL import Image, ImageDraw, ImageGrab
 from pynput import keyboard, mouse
 
+MAC = sys.platform == "darwin"
+KeyListener, MouseListener = keyboard.Listener, mouse.Listener
+
+if MAC:
+    import HIServices
+    import Quartz
+    from AppKit import NSApplication
+    from pynput.keyboard import _darwin
+
+    # Listener ไม่ได้ใช้ค่านี้ แต่การอ่านผังแป้นนอก main thread ทำให้ macOS ปิดแอปทิ้ง
+    _darwin.keycode_context = lambda: contextlib.nullcontext()
+
+    class _KeepAlive:
+        """macOS ปิด event tap เมื่อเครื่องช้า ต้องเปิดคืน ไม่งั้นปุ่มหยุดจะใช้ไม่ได้"""
+
+        def _create_event_tap(self):
+            self._tap = super()._create_event_tap()
+            return self._tap
+
+        def _handler(self, proxy, event_type, event, refcon):
+            if event_type in (Quartz.kCGEventTapDisabledByTimeout,
+                              Quartz.kCGEventTapDisabledByUserInput):
+                Quartz.CGEventTapEnable(self._tap, True)
+                return event
+            return super()._handler(proxy, event_type, event, refcon)
+
+    class KeyListener(_KeepAlive, keyboard.Listener):
+        pass
+
+    class MouseListener(_KeepAlive, mouse.Listener):
+        pass
+
 FORMAT_VERSION = 1
 MOVE_INTERVAL = 0.01   # เก็บตำแหน่งเมาส์ไม่ถี่กว่านี้ (วินาที)
 THUMB_SIZE = (112, 63)
 MIN_GAP = 0.05         # เว้นระหว่างรอบอย่างน้อยเท่านี้ กันวนรัวจนเครื่องค้าง
 HOTKEYS = {keyboard.Key.f8: "record", keyboard.Key.f9: "play"}
-HOTKEY_VKS = {0x77: "record", 0x78: "play"}
+HOTKEY_VKS = {0x77: "record", 0x78: "play"}   # Windows
+MAC_HOTKEY_VKS = (0x64, 0x65)
+REC_KEY, PLAY_KEY = ("Fn+F8", "Fn+F9") if MAC else ("F8", "F9")
 
 
 # ---------- macro data ----------
@@ -35,7 +70,14 @@ HOTKEY_VKS = {0x77: "record", 0x78: "play"}
 def key_to_dict(key):
     if isinstance(key, keyboard.Key):
         return {"name": key.name}
-    return {"vk": key.vk, "char": key.char}
+    char = key.char if key.char and len(key.char) == 1 else None
+    return {"vk": key.vk, "char": char}
+
+
+def key_ident(key):
+    """ตัวตนของปุ่มที่ไม่เปลี่ยนตาม Shift (vk 0 คือปุ่ม A บน Mac)"""
+    vk = getattr(key, "vk", None)
+    return key if vk is None else vk
 
 
 def key_from_dict(d):
@@ -103,7 +145,7 @@ def save_macro(path, events, screen, name=""):
     try:
         # ASCII ล้วน เพราะอีโมจิที่อัดบน Windows มาเป็น surrogate ซึ่งเขียนเป็น UTF-8 ไม่ได้
         with open(tmp, "w", encoding="ascii") as f:
-            json.dump({"version": FORMAT_VERSION, "name": _clean_name(name),
+            json.dump({"version": FORMAT_VERSION, "platform": sys.platform, "name": _clean_name(name),
                        "screen": list(screen), "events": events}, f, indent=1)
         os.replace(tmp, path)
     except OSError:
@@ -121,6 +163,9 @@ def load_macro(path):
             raise ValueError("ไฟล์ซ้อนกันลึกเกินไป") from err
     if not isinstance(data, dict) or data.get("version") != FORMAT_VERSION:
         raise ValueError("ไม่ใช่ไฟล์มาโครของโปรแกรมนี้")
+    if data.get("platform", sys.platform) != sys.platform:
+        # รหัสปุ่มต่างกันคนละชุด เล่นไปจะกดผิดปุ่ม
+        raise ValueError("มาโครนี้อัดจากระบบปฏิบัติการอื่น ต้องอัดใหม่บนเครื่องนี้")
     screen = data.get("screen") or []
     if screen and (type(screen) is not list or [type(v) for v in screen] != [int, int]):
         raise ValueError("ขนาดจอไม่ถูกต้อง")
@@ -130,18 +175,22 @@ def load_macro(path):
 # ---------- history ----------
 
 def default_history_dir():
-    base = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    home = os.path.expanduser("~")
+    base = (os.path.join(home, "Library", "Application Support") if MAC
+            else os.environ.get("APPDATA") or os.path.join(home, ".local", "share"))
     return os.path.join(base, "MacroRecorder", "history")
 
 
 def grab_screen():
+    if MAC and not Quartz.CGPreflightScreenCaptureAccess():
+        return None
     try:
         return ImageGrab.grab()
     except Exception:   # ภาพเป็นแค่ของแถม จับไม่ได้ก็ต้องอัดต่อได้
         return None
 
 
-def make_thumbnail(image, events):
+def make_thumbnail(image, events, screen):
     """ย่อภาพหน้าจอ แล้วจุดสีแดงตรงที่คลิก"""
     thumb = Image.new("RGB", THUMB_SIZE, "#202020")
     small = image.convert("RGB")
@@ -151,8 +200,8 @@ def make_thumbnail(image, events):
     draw = ImageDraw.Draw(thumb)
     for e in events:
         if e["type"] == "click" and e["down"]:
-            x = left + e["x"] * small.width / image.width
-            y = top + e["y"] * small.height / image.height
+            x = left + e["x"] * small.width / screen[0]   # จอ Retina ภาพใหญ่กว่าพิกัด
+            y = top + e["y"] * small.height / screen[1]
             draw.ellipse((x - 3, y - 3, x + 3, y + 3), fill="#ff3030", outline="white")
     return thumb
 
@@ -185,7 +234,7 @@ class History:
                    name or time.strftime("มาโคร %d/%m/%Y %H:%M:%S"))
         if image is not None:
             try:
-                make_thumbnail(image, events).save(self.path(ident, ".png"))
+                make_thumbnail(image, events, screen).save(self.path(ident, ".png"))
             except OSError:
                 pass
         return ident
@@ -203,7 +252,8 @@ class History:
 
 # ---------- step summary ----------
 
-MODIFIERS = {"ctrl": "Ctrl", "alt": "Alt", "alt_gr": "AltGr", "shift": "Shift", "cmd": "Win"}
+MODIFIERS = {"ctrl": "Ctrl", "alt": "Option" if MAC else "Alt", "alt_gr": "AltGr",
+             "shift": "Shift", "cmd": "Cmd" if MAC else "Win"}
 BUTTONS = {"left": "ซ้าย", "right": "ขวา", "middle": "กลาง"}
 WAIT_SHOWN = 1.0       # แสดง "รอ" เมื่อเว้นนานกว่านี้ (วินาที)
 DOUBLE_CLICK = 0.5
@@ -214,8 +264,10 @@ def _key_label(d):
     vk, char = d.get("vk"), d.get("char")
     if "name" in d:
         return d["name"].replace("_", " ").title()
-    if vk is not None and (0x30 <= vk <= 0x39 or 0x41 <= vk <= 0x5A):
-        return chr(vk)     # ตอนกด Ctrl ค้าง char จะเป็นอักขระควบคุม จึงดูจาก vk
+    if char and ord(char) < 27:
+        return chr(ord(char) + 64)   # Ctrl+C มาเป็นอักขระควบคุม \x03
+    if sys.platform == "win32" and vk is not None and (0x30 <= vk <= 0x39 or 0x41 <= vk <= 0x5A):
+        return chr(vk)
     return char.upper() if char and char.isprintable() else (
         f"ปุ่ม #{vk}" if vk is not None else "อักขระพิเศษ")
 
@@ -311,7 +363,7 @@ def describe(events):
                     add(t0, "key", label=MODIFIERS[group], n=1)   # กดเดี่ยว ๆ เช่น ปุ่ม Win
                     hold(steps[-1], t0, t)
             else:
-                ident = d.get("name") or d.get("vk") or d.get("char")
+                ident = d.get("name") or (d["char"] if d.get("vk") is None else d["vk"])
                 if e["down"]:
                     char = " " if d.get("name") == "space" else d.get("char")
                     prev = previous(t)
@@ -412,7 +464,7 @@ class Recorder:
         if not self.active or not self._keys or key is None or key in HOTKEYS:
             return
         # ตัวอักษรตอนกดกับตอนปล่อยอาจต่างกัน (ปล่อย Shift ก่อน) แต่ vk เท่าเดิม
-        ident = getattr(key, "vk", None) or key
+        ident = key_ident(key)
         if self._paired(ident, down, False):
             self._add("key", key=key_to_dict(key), down=down)
 
@@ -446,8 +498,18 @@ def play(events, stop, repeat=1, speed=1.0, gap=0.5, on_loop=None, kb=None, ms=N
     return done
 
 
+def _click_count(last, e):
+    """นับคลิกติดกัน (macOS ต้องบอกเองว่าเป็นดับเบิลคลิก) คืน (จำนวน, เหตุการณ์นี้)"""
+    n, prev = last
+    if (prev and prev["button"] == e["button"] and e["t"] - prev["t"] < DOUBLE_CLICK
+            and max(abs(prev["x"] - e["x"]), abs(prev["y"] - e["y"])) <= DRAG_DISTANCE):
+        return n + 1, e
+    return 1, e
+
+
 def _play_once(events, stop, speed, kb, ms):
     held = {}
+    clicks = (0, None)
     start = time.perf_counter()
     try:
         for e in events:
@@ -458,7 +520,7 @@ def _play_once(events, stop, speed, kb, ms):
             kind = e["type"]
             if kind == "key":
                 key = key_from_dict(e["key"])
-                device, ident = kb, ("key", getattr(key, "vk", None) or key)
+                device, ident = kb, ("key", key_ident(key))
             else:
                 ms.position = (e["x"], e["y"])
                 if kind == "move":
@@ -468,6 +530,9 @@ def _play_once(events, stop, speed, kb, ms):
                     continue
                 key = mouse.Button[e["button"]]
                 device, ident = ms, ("button", key)
+                if MAC and e["down"]:
+                    clicks = _click_count(clicks, e)
+                    ms._click = clicks[0] - 1   # pynput บวกหนึ่งให้ตอน press
             if e["down"]:
                 held[ident] = (device, key)
                 device.press(key)
@@ -490,10 +555,10 @@ class Hooks:
         self.recorder = recorder
         self.on_hotkey = on_hotkey
         self._held = set()   # กัน auto-repeat ตอนกดปุ่มลัดค้าง
-        self.kb = keyboard.Listener(
+        self.kb = KeyListener(
             on_press=lambda k: self._key(k, True), on_release=lambda k: self._key(k, False),
-            win32_event_filter=self._win32_filter)
-        self.ms = mouse.Listener(
+            win32_event_filter=self._win32_filter, darwin_intercept=self._mac_intercept)
+        self.ms = MouseListener(
             on_move=lambda x, y: recorder.on_move(x, y),
             on_click=lambda x, y, b, d: recorder.on_click(x, y, b, d),
             on_scroll=lambda x, y, dx, dy: recorder.on_scroll(x, y, dx, dy))
@@ -520,6 +585,15 @@ class Hooks:
             self._hotkey(action, msg in (0x0100, 0x0104))   # WM_KEYDOWN, WM_SYSKEYDOWN
             self.kb.suppress_event()   # ไม่ให้ถึงโปรแกรมอื่น (F8/F9 มีความหมายใน Excel)
         return True
+
+    @staticmethod
+    def _mac_intercept(event_type, event):
+        """กลืน F8/F9 (_key ได้รับไปแล้ว) ไม่ให้ถึงโปรแกรมอื่น"""
+        if event_type in (Quartz.kCGEventKeyDown, Quartz.kCGEventKeyUp):
+            vk = Quartz.CGEventGetIntegerValueField(event, Quartz.kCGKeyboardEventKeycode)
+            if vk in MAC_HOTKEY_VKS:
+                return None
+        return event
 
     def _key(self, key, down):
         if key in HOTKEYS:   # Windows จัดการใน _win32_filter แล้ว ไม่มาถึงตรงนี้
@@ -555,8 +629,8 @@ class App:
         f = ttk.Frame(root, padding=12)
         f.grid()
 
-        self.b_rec = ttk.Button(f, text="● อัด (F8)", command=self.toggle_record, takefocus=False)
-        self.b_play = ttk.Button(f, text="▶ เล่น (F9)", command=self.toggle_play, takefocus=False)
+        self.b_rec = ttk.Button(f, text=f"● อัด ({REC_KEY})", command=self.toggle_record, takefocus=False)
+        self.b_play = ttk.Button(f, text=f"▶ เล่น ({PLAY_KEY})", command=self.toggle_play, takefocus=False)
         self.b_open = ttk.Button(f, text="เปิด…", command=self.open, takefocus=False)
         self.b_save = ttk.Button(f, text="บันทึก…", command=self.save, takefocus=False)
         for i, b in enumerate((self.b_rec, self.b_play, self.b_open, self.b_save)):
@@ -579,7 +653,7 @@ class App:
                         takefocus=False).grid(row=4, column=0, columnspan=4, sticky="w")
         ttk.Checkbutton(f, text="อัดเส้นทางเมาส์", variable=self.v_moves,
                         takefocus=False).grid(row=5, column=0, columnspan=4, sticky="w")
-        self.v_status = tk.StringVar(value="พร้อม กด F8 เพื่อเริ่มอัด")
+        self.v_status = tk.StringVar(value=f"พร้อม กด {REC_KEY} เพื่อเริ่มอัด")
         ttk.Label(f, textvariable=self.v_status, wraplength=340).grid(
             row=6, column=0, columnspan=4, sticky="w", pady=(8, 0))
 
@@ -615,8 +689,37 @@ class App:
         self.refresh()
 
         self.hooks = Hooks(self.recorder, self._hotkey)
+        if MAC:
+            root.createcommand("::tk::mac::Quit", self.close)
+            self._ask_permissions()
         self.hooks.start()
         self._poll()
+
+    def _ask_permissions(self):
+        """macOS ถามผู้ใช้ให้เองครั้งแรก หลังอนุญาตต้องเปิดแอปใหม่"""
+        trusted = HIServices.AXIsProcessTrustedWithOptions(
+            {HIServices.kAXTrustedCheckOptionPrompt: True})
+        if not Quartz.CGPreflightListenEventAccess():
+            trusted = Quartz.CGRequestListenEventAccess() and trusted
+        if not Quartz.CGPreflightScreenCaptureAccess():
+            Quartz.CGRequestScreenCaptureAccess()   # ใช้แค่ทำภาพในประวัติ
+        if not trusted:
+            self.v_status.set("⚠ ยังอัด/เล่นไม่ได้: เปิด System Settings → Privacy & Security "
+                              "แล้วอนุญาต Macro Recorder ใน Accessibility และ Input Monitoring "
+                              "จากนั้นปิดแล้วเปิดแอปใหม่")
+
+    def _step_aside(self):
+        """หลบไม่ให้บังจุดที่มาโครจะคลิก และคืนโฟกัสให้โปรแกรมเดิม"""
+        if MAC:
+            NSApplication.sharedApplication().hide_(None)   # ย่อเฉย ๆ บน Mac โฟกัสไม่กลับ
+        else:
+            self.root.iconify()
+
+    def _come_back(self):
+        if MAC:
+            NSApplication.sharedApplication().unhideWithoutActivation()
+        else:
+            self.root.deiconify()
 
     # --- called from hook / player threads ---
 
@@ -641,7 +744,7 @@ class App:
             elif msg == "play":
                 self.toggle_play()
             elif msg == "loop":
-                self.v_status.set(f"กำลังเล่นรอบที่ {args[0]} (F9 = หยุด)")
+                self.v_status.set(f"กำลังเล่นรอบที่ {args[0]} ({PLAY_KEY} = หยุด)")
             elif msg == "done":
                 self._play_done(*args)
         self._timer = self.root.after(30, self._poll)
@@ -715,7 +818,7 @@ class App:
         note = ""
         if screen and screen != self._screen():
             note = f" ⚠ อัดบนจอ {screen[0]}×{screen[1]} ซึ่งไม่ตรงกับจอนี้ ตำแหน่งคลิกอาจเพี้ยน"
-        self.v_status.set(f"เลือก {name}: {len(events)} เหตุการณ์ กด F9 เพื่อเล่น{note}")
+        self.v_status.set(f"เลือก {name}: {len(events)} เหตุการณ์ กด {PLAY_KEY} เพื่อเล่น{note}")
 
     def _play_row(self, y):
         if self.tree.identify_row(y):
@@ -735,7 +838,7 @@ class App:
         except OSError as err:
             self.tree.selection_set()
             self._show_steps()
-            self.v_status.set(f"เก็บเข้าประวัติไม่ได้ ({err}) แต่ยังกด F9 เล่นได้")
+            self.v_status.set(f"เก็บเข้าประวัติไม่ได้ ({err}) แต่ยังกด {PLAY_KEY} เล่นได้")
             return
         self.refresh(ident)
         self._select()
@@ -789,7 +892,7 @@ class App:
             return
         if self.recorder.active:
             events = self.recorder.stop()
-            self.b_rec.config(text="● อัด (F8)")
+            self.b_rec.config(text=f"● อัด ({REC_KEY})")
             self._buttons()
             self.f_history.grid()
             self.f_steps.grid()
@@ -806,16 +909,16 @@ class App:
         self.root.update_idletasks()
         self._update_rect()
         self.image = grab_screen()
-        self.b_rec.config(text="■ หยุด (F8)")
+        self.b_rec.config(text=f"■ หยุด ({REC_KEY})")
         self._buttons(play=False, open=False, save=False)
-        self.v_status.set("กำลังอัด… กด F8 เพื่อหยุด")
+        self.v_status.set(f"กำลังอัด… กด {REC_KEY} เพื่อหยุด")
         self.recorder.start(keys=self.v_keys.get(), moves=self.v_moves.get())
 
     def toggle_play(self):
         if self.playing or self.recorder.active:
             return
         if not self.events:
-            self.v_status.set("ยังไม่มีมาโคร กด F8 เพื่ออัด หรือเปิดไฟล์")
+            self.v_status.set(f"ยังไม่มีมาโคร กด {REC_KEY} เพื่ออัด หรือเปิดไฟล์")
             return
         try:
             repeat = int(self.v_repeat.get())
@@ -829,16 +932,17 @@ class App:
         self.playing = True
         self.tree.config(selectmode="none")
         self._buttons(rec=False, play=False, open=False, save=False)
-        self.root.iconify()   # หลบไม่ให้บังจุดที่มาโครจะคลิก
-        threading.Thread(target=self._play_thread, args=(self.events, repeat, speed, gap),
+        self._step_aside()
+        kb = keyboard.Controller()   # macOS ให้อ่านผังแป้นจาก main thread เท่านั้น
+        threading.Thread(target=self._play_thread, args=(self.events, repeat, speed, gap, kb),
                          daemon=True).start()
 
-    def _play_thread(self, events, repeat, speed, gap):
+    def _play_thread(self, events, repeat, speed, gap, kb):
         done, error = 0, None
         try:
             if not self.stop_play.wait(0.5):   # รอหน้าต่างย่อและโปรแกรมเดิมกลับมา active
                 done = play(events, self.stop_play, repeat, speed, gap,
-                            on_loop=lambda n: self.inbox.put(("loop", n)))
+                            on_loop=lambda n: self.inbox.put(("loop", n)), kb=kb)
         except Exception as err:   # แสดงให้ผู้ใช้เห็น ไม่งั้น pythonw เงียบหายไป
             error = err
         self.inbox.put(("done", done, error))
@@ -847,7 +951,7 @@ class App:
         self.playing = False
         self.tree.config(selectmode="browse")
         self._buttons()
-        self.root.deiconify()
+        self._come_back()
         if error:
             self.v_status.set(f"เล่นไม่สำเร็จ: {error}")
         else:

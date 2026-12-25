@@ -78,6 +78,32 @@ class Logic(unittest.TestCase):
         self.assertEqual([(e["type"], e["down"]) for e in r.stop()],
                          [("key", True), ("key", False), ("click", True), ("click", False)])
 
+    def test_mac_a_key_has_vk_zero(self):
+        r = mr.Recorder()
+        r.start()
+        r.on_key(keyboard.KeyCode(vk=0, char="A"), True)
+        r.on_key(keyboard.KeyCode(vk=0, char="a"), False)
+        self.assertEqual([e["down"] for e in r.stop()], [True, False])
+
+    def test_click_count(self):
+        last, counts = (0, None), []
+        for e in (click(0, 5, 5, True), click(0.2, 6, 5, True), click(0.4, 5, 5, True),
+                  click(0.5, 50, 5, True), click(5, 50, 5, True)):
+            last = mr._click_count(last, e)
+            counts.append(last[0])
+        self.assertEqual(counts, [1, 2, 3, 1, 1])
+
+    def test_other_platform_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "m.json")
+            mr.save_macro(p, [key(0, "enter", True)], ())
+            with open(p) as f:
+                text = f.read().replace(f'"{sys.platform}"', '"other"')
+            with open(p, "w") as f:
+                f.write(text)
+            with self.assertRaisesRegex(ValueError, "ระบบปฏิบัติการอื่น"):
+                mr.load_macro(p)
+
     def test_keyboard_opt_out(self):
         r = mr.Recorder()
         r.start(keys=False)
@@ -117,7 +143,7 @@ class Describe(unittest.TestCase):
                     key(0.5, "enter", True), key(0.6, "enter", True),
                     key(0.7, "ctrl_l", True), ch(0.8, "\x03", vk=67), key(0.9, "ctrl_l", False),
                     key(3, "cmd", True), key(3.1, "cmd", False)],
-                   "พิมพ์ “ก B”", "กด Enter × 2", "กด Ctrl+C", "รอ 2.1 วินาที", "กด Win")
+                   "พิมพ์ “ก B”", "กด Enter × 2", "กด Ctrl+C", "รอ 2.1 วินาที", "กด " + mr.MODIFIERS["cmd"])
 
     def test_mouse(self):
         self.check([click(0, 5, 5, True), click(0.1, 5, 5, False), click(0.2, 6, 5, True), click(0.3, 6, 5, False),
@@ -142,7 +168,7 @@ class Describe(unittest.TestCase):
                     key(0.2, "ctrl_l", False), key(0.2, "alt_gr", False)], "พิมพ์ “€”")
         self.check([key(0, "f5", True), key(8, "f5", False), click(8.1, 1, 1, True), click(10.1, 1, 1, False),
                     key(10.2, "cmd", True)],
-                   "กด F5 ค้าง 8.0 วินาที", "คลิกซ้ายที่ (1, 1) ค้าง 2.0 วินาที", "กด Win")
+                   "กด F5 ค้าง 8.0 วินาที", "คลิกซ้ายที่ (1, 1) ค้าง 2.0 วินาที", "กด " + mr.MODIFIERS["cmd"])
         self.check([ch(0, "\ud83d")], "กด อักขระพิเศษ")
 
 
