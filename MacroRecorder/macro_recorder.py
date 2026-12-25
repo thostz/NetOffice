@@ -176,7 +176,11 @@ class History:
 
     def add(self, events, screen, name="", image=None):
         os.makedirs(self.folder, exist_ok=True)
-        ident = datetime.now().strftime("%Y%m%d-%H%M%S-%f")   # เรียงชื่อ = เรียงเวลา
+        while True:
+            ident = datetime.now().strftime("%Y%m%d-%H%M%S-%f")   # เรียงชื่อ = เรียงเวลา
+            if not os.path.exists(self.path(ident)):
+                break
+            time.sleep(0.001)   # นาฬิกา Windows เดินทีละหลายมิลลิวินาที
         save_macro(self.path(ident), events, screen,
                    name or time.strftime("มาโคร %d/%m/%Y %H:%M:%S"))
         if image is not None:
