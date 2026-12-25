@@ -49,3 +49,41 @@ jobs:
         name: MacroRecorder
         path: MacroRecorder/dist/MacroRecorder.exe
         if-no-files-found: error
+
+  mac:
+    runs-on: macos-latest   # Apple silicon (arm64)
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: MacroRecorder
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - run: pip install -r requirements.txt pyinstaller==6.22.3
+    - run: python -X faulthandler -m unittest -v
+    - name: Build Macro Recorder.app
+      run: |
+        pyinstaller --noconfirm --windowed --name "Macro Recorder" \
+          --osx-bundle-identifier io.github.thostz.macrorecorder macro_recorder.py
+        ditto -c -k --keepParent "dist/Macro Recorder.app" dist/MacroRecorder-mac-arm64.zip
+        file "dist/Macro Recorder.app/Contents/MacOS/Macro Recorder" | grep arm64
+        codesign --verify --deep --strict "dist/Macro Recorder.app"
+    - name: Macro Recorder.app starts
+      run: |
+        open "dist/Macro Recorder.app"
+        sleep 10
+        python - <<'PY'
+        import Quartz
+        rows = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionAll, 0)
+        mine = [dict(w["kCGWindowBounds"]) for w in rows if w.get("kCGWindowOwnerName") == "Macro Recorder"]
+        print(mine)
+        assert any(b["Width"] > 300 and b["Height"] > 300 for b in mine), "no app window"
+        PY
+        pkill -x "Macro Recorder"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: MacroRecorder-mac-arm64
+        path: MacroRecorder/dist/MacroRecorder-mac-arm64.zip
+        if-no-files-found: error
