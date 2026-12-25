@@ -1,14 +1,14 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-if exist .venv\ready goto start
+if exist .venv\ready2 goto start
 
 where py >nul 2>nul && (set "PY=py -3") || (set "PY=python")
 %PY% -c "import sys, tkinter; sys.exit(sys.version_info < (3, 9))" || goto nopython
 echo Installing (first run only)...
 %PY% -m venv .venv || goto failed
 .venv\Scripts\python.exe -m pip install -q -r requirements.txt || goto failed
-echo ok> .venv\ready
+echo ok> .venv\ready2
 
 :start
 start "" .venv\Scripts\pythonw.exe macro_recorder.py
